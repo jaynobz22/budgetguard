@@ -28,6 +28,7 @@ export default function SettingsBar() {
   const [currency, setCurrency] = useState(storedCurrency)
   const [taxEnabled, setTaxEnabledState] = useState(storedTaxEnabled)
   const [taxRate, setTaxRateState] = useState(storedTaxRate)
+  const [soundEnabled, setSoundEnabled] = useState(localStorage.getItem('budgetGuard_soundEnabled') !== 'false')
 
   // Persist merged settings to budgetGuard
   const persistSettings = () => {
@@ -38,6 +39,7 @@ export default function SettingsBar() {
       currency,
       taxEnabled: taxEnabled ? 'true' : 'false',
       taxRate: taxRate.toString(),
+      soundEnabled,
     }
     localStorage.setItem('budgetGuard', JSON.stringify(next))
   }
@@ -103,6 +105,19 @@ export default function SettingsBar() {
             className="w-12 bg-white border border-emerald-200 rounded px-2 py-1 text-sm text-emerald-800"
           />
           <span className="text-xs text-emerald-700">%</span>
+        </div>
+
+        <div className="flex items-center gap-2 mt-2">
+          <label className="text-xs font-semibold text-emerald-700">Sound:</label>
+          <input
+            type="checkbox"
+            checked={soundEnabled}
+            onChange={(e) => {
+              setSoundEnabled(e.target.checked)
+              localStorage.setItem('budgetGuard_soundEnabled', e.target.checked ? 'true' : 'false')
+            }}
+            className="h-4 w-4"
+          />
         </div>
       </div>
     </div>

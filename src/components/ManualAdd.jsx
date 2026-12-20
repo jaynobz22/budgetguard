@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ScannerModal from './ScannerModal'
 import { getActiveStore, lookupPrice, savePrice } from '../lib/priceStore'
+import { playDetectBeep } from '../utils/feedbackSound'
 
 export default function ManualAdd({ onAdd }) {
   const [name, setName] = useState('')

@@ -5,10 +5,22 @@ import VoiceInput from './components/VoiceInput'
 import ManualAdd from './components/ManualAdd'
 import CartList from './components/CartList'
 import ConfirmationBar from './components/ConfirmationBar'
+import LandingPage from './components/LandingPage'
+import AuthView from './components/AuthView'
 import { getActiveStore } from './lib/priceStore'
+import authStore from './lib/authStore'
+import { playDetectBeep } from './utils/feedbackSound'
 
 function App() {
   const BUDGET_DEFAULT = 3000
+
+  const user = authStore.getSessionUser()
+  if (!user) {
+    if (window.location.hash.includes('register') || window.location.hash.includes('login')) {
+      return <AuthView onSuccess={() => { window.location.hash = '#/dashboard' }} />
+    }
+    return <LandingPage onRegister={() => { window.location.hash = '#/register' }} onLogin={() => { window.location.hash = '#/login' }} />
+  }
   const WARNING_BUFFER_DEFAULT = 2900
 
   // State first – everything else depends on it
@@ -54,6 +66,7 @@ function App() {
   const addItem = (name, qty, unitPrice, unit = 'pcs') => {
     const subtotal = Math.round(qty * unitPrice * 100) / 100
     const newItem = { id: Date.now(), name, qty, unitPrice, unit, subtotal }
+    playDetectBeep('success')
     setCart(prev => [...prev, newItem])
     setPending({ item: name, qty, unitPrice, unit, subtotal, newItem })
     setConfirming(true)
@@ -107,6 +120,36 @@ function App() {
     <div className="w-full max-w-md mx-auto px-3.5 pb-28 overflow-x-hidden min-w-0 min-h-screen bg-emerald-50/70 text-emerald-950 font-sans">
       <BudgetGuardHeader />
 
+      {/* Member bar with plan badge, upgrade and logout */}
+      <div className="flex items-center justify-between gap-2 bg-white rounded-2xl border border-emerald-100 shadow-sm p-2 mb-3 min-w-0">
+        <div className="min-w-0">
+          <div className="text-xs text-slate-600">Signed in as</div>
+          <div className="text-sm font-semibold text-emerald-950 truncate">{user.fullName}</div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-emerald-50 text-slate-600 border-emerald-200'}`}>
+            {user.plan === 'paid' ? 'PAID · PRO' : 'FREE'}
+          </span>
+          {user.plan !== 'paid' && (
+            <button
+              onClick={() => authStore.updateUserPlan('paid')}
+              className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+            >
+              Upgrade to Pro
+            </button>
+          )}
+          <button
+            onClick={async () => {
+              await authStore.logoutUser()
+              window.location.hash = ''
+            }}
+            className="px-2 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
+          >
+            Logout
+          </button>
+        </div>
+      </div>
+
       <BudgetGuardrail
         budget={budget}
         warningBuffer={warningBuffer}
@@ -120,7 +163,7 @@ function App() {
       <div className="container mx-auto px-4 py-6">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
-            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} />
+            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} plan={user?.plan || 'free'} />
             <ManualAdd onAdd={addItem} />
           </div>
 

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { parseSpeech } from '../utils/parseSpeech'
+import { playDetectBeep } from '../utils/feedbackSound'
 
-export default function VoiceInput({ onAddItem, onUndo }) {
+export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [orderMode, setOrderMode] = useState('qtyPrice') // 'qtyPrice' | 'priceQty'
   const [lang, setLang] = useState('en-PH')
+  const [showUpgrade, setShowUpgrade] = useState(false)
 
   // Language options based on current mode
   const LANG_GROUPS = {
@@ -16,6 +18,10 @@ export default function VoiceInput({ onAddItem, onUndo }) {
   const availableLangs = LANG_GROUPS[languageMode]
 
   const startListening = () => {
+    if (plan !== 'paid') {
+      setShowUpgrade(true)
+      return
+    }
     if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
       alert('Web Speech API not supported in this browser')
       return
@@ -37,14 +43,32 @@ export default function VoiceInput({ onAddItem, onUndo }) {
       if (!parsed) return
       if (parsed.action === 'undo') {
         onUndo?.()
+        playDetectBeep('success')
       } else if (parsed.action === 'add') {
         onAddItem?.(parsed.item, parsed.qty, parsed.unitPrice, parsed.unit)
+        playDetectBeep('success')
       }
     }
 
     recognition.onerror = () => setListening(false)
     recognition.onend = () => setListening(false)
   }
+
+  const closeUpgrade = () => setShowUpgrade(false)
+
+  const upgradeCard = (
+    <div className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-3 min-w-0 mt-2">
+      <h3 className="text-xs font-semibold text-emerald-700 mb-1.5">Upgrade to Pro (Paid)</h3>
+      <p className="text-xs text-slate-600 mb-3">Hindi pa available ang Voice-to-Cart sa free plan. Isa ito sa paid version.</p>
+      <button
+        onClick={() => { window.dispatchEvent(new CustomEvent('upgrade-to-paid')); closeUpgrade() }}
+        className="w-full bg-emerald-600 text-white py-2 rounded-lg text-xs font-semibold min-h-[40px]"
+      >
+        Activate Paid (Demo)
+      </button>
+      <button onClick={closeUpgrade} className="mt-2 text-xs text-emerald-600 underline">Bawi</button>
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
@@ -104,6 +128,8 @@ export default function VoiceInput({ onAddItem, onUndo }) {
         {listening && <span className="text-emerald-500 animate-pulse">🔴 nakikinig...</span>}
         {transcript && <span className="font-mono truncate">{transcript}</span>}
       </div>
+
+      {showUpgrade && upgradeCard}
     </div>
   )
 }
