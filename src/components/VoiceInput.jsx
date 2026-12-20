@@ -46,50 +46,63 @@ export default function VoiceInput({ onAddItem, onUndo }) {
     recognition.onend = () => setListening(false)
   }
 
-  const toggleOrderMode = () => setOrderMode(m => m === 'qtyPrice' ? 'priceQty' : 'qtyPrice')
-
-  const toggleLang = () => {
-    const idx = availableLangs.indexOf(lang)
-    const nextIdx = (idx + 1) % availableLangs.length
-    setLang(availableLangs[nextIdx])
-  }
-
   return (
-    <div className="flex flex-col gap-4 p-4">
-      {/* Order-mode toggle pill (Item · Qty · Price | Item · Price · Qty) */}
-      <div className="flex gap-2">
+    <div className="flex flex-col gap-3 min-w-0">
+      {/* Order-mode segmented toggle (Item · Qty · Price | Item · Price · Qty) */}
+      <div className="grid grid-cols-2 gap-1 bg-emerald-50 p-1 rounded-xl min-w-0">
         <button
           onClick={() => setOrderMode('qtyPrice')}
-          className={`px-3 py-1 rounded-full text-xs font-semibold border ${orderMode === 'qtyPrice' ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white text-emerald-700 border-emerald-200'}`}
+          className={`px-2 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] truncate ${
+            orderMode === 'qtyPrice' ? 'bg-emerald-500 text-white' : 'text-emerald-700'
+          }`}
         >
           Item · Qty · Price
         </button>
         <button
           onClick={() => setOrderMode('priceQty')}
-          className={`px-3 py-1 rounded-full text-xs font-semibold border ${orderMode === 'priceQty' ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white text-emerald-700 border-emerald-200'}`}
+          className={`px-2 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] truncate ${
+            orderMode === 'priceQty' ? 'bg-emerald-500 text-white' : 'text-emerald-700'
+          }`}
         >
           Item · Price · Qty
         </button>
       </div>
 
-      <div className="flex items-center gap-4">
+      {/* Compact locale pills */}
+      <div className="flex flex-wrap gap-1 min-w-0">
+        {availableLangs.map((l) => (
+          <button
+            key={l}
+            onClick={() => setLang(l)}
+            className={`px-2 py-1 rounded-lg text-xs font-semibold border ${
+              lang === l
+                ? 'bg-emerald-500 text-white border-emerald-500'
+                : 'bg-white text-emerald-700 border-emerald-200'
+            }`}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {/* Side-by-side primary action buttons: Mic + Barcode Scan */}
+      <div className="grid grid-cols-2 gap-2.5 min-w-0">
         <button
-          className="w-24 h-24 rounded-full bg-emerald-500 text-white font-bold text-xl border-2 border-white shadow-xl flex items-center justify-center"
+          className="min-h-[52px] rounded-xl bg-emerald-600 text-white font-semibold"
           disabled={listening}
           onClick={startListening}
         >
-          {listening ? '🔴' : '🎤'}
+          {listening ? '🔴 Listening' : '🎤 Mic'}
         </button>
-        <button
-          className="p-3 rounded bg-gray-100 text-emerald-700 font-semibold"
-          onClick={toggleLang}
-        >
-          {lang === 'en-PH' ? 'Fil' : 'Eng'}
+        <button className="min-h-[52px] rounded-xl bg-white border border-emerald-300 text-emerald-700 font-semibold">
+          📷 Barcode Scan
         </button>
-        <div className="flex-1 bg-gray-100 rounded px-3 py-2 text-sm flex items-center gap-2">
-          {listening && <span className="text-emerald-500 animate-pulse">🔴 nakikinig...</span>}
-          {transcript && <span className="font-mono">{transcript}</span>}
-        </div>
+      </div>
+
+      {/* Transcript */}
+      <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex items-center gap-2 min-w-0">
+        {listening && <span className="text-emerald-500 animate-pulse">🔴 nakikinig...</span>}
+        {transcript && <span className="font-mono truncate">{transcript}</span>}
       </div>
     </div>
   )

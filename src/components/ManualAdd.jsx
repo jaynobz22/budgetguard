@@ -53,34 +53,34 @@ export default function ManualAdd({ onAdd }) {
   }
 
   return (
-    <section className="bg-mint-50 rounded-lg p-4 border border-emerald-100">
-      <h3 className="text-emerald-700 font-semibold mb-3">Manual Add</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+    <section className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-3 min-w-0">
+      <h3 className="text-sm font-semibold text-emerald-700 mb-3">Manual Add</h3>
+      {/* Row 1: full-width Item Name */}
+      <input
+        type="text"
+        placeholder="Item name"
+        value={name}
+        onChange={e => setName(e.target.value)}
+        className="w-full bg-white border border-emerald-200 rounded-lg px-3 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none mb-2 min-w-0"
+      />
+      {/* Row 2: Qty, Unit (pcs/kg/lb), Price */}
+      <div className="grid grid-cols-3 gap-2 mb-2.5 min-w-0">
         <input
-          type="text"
-          placeholder="Item name"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          className="bg-white border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          type="number"
+          min="1"
+          value={qty}
+          onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
+          className="w-full min-w-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
         />
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min="1"
-            value={qty}
-            onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
-            className="bg-white border border-gray-200 rounded px-3 py-2 text-sm w-20 focus:outline-none focus:ring-2 focus:ring-emerald-400"
-          />
-          <select
-            value={unit}
-            onChange={(e) => setUnit(e.target.value)}
-            className="bg-white border border-emerald-200 rounded px-2 py-1 text-sm w-24 focus:outline-none focus:ring-2 focus:ring-emerald-400"
-          >
-            <option value="pcs">pcs</option>
-            <option value="kg">kg</option>
-            <option value="lb">lb</option>
-          </select>
-        </div>
+        <select
+          value={unit}
+          onChange={(e) => setUnit(e.target.value)}
+          className="w-full min-w-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+        >
+          <option value="pcs">pcs</option>
+          <option value="kg">kg</option>
+          <option value="lb">lb</option>
+        </select>
         <input
           type="number"
           min="0"
@@ -88,17 +88,18 @@ export default function ManualAdd({ onAdd }) {
           placeholder="Unit price (₱)"
           value={price}
           onChange={e => setPrice(e.target.value)}
-          className="bg-white border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          className="w-full min-w-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
         />
       </div>
+      {/* Row 3: full-width Idagdag sa Cart */}
       <button
         onClick={handleAdd}
-        className="w-full bg-emerald-600 text-white py-2 rounded hover:bg-emerald-700 text-sm font-semibold transition"
+        className="w-full bg-emerald-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition min-h-[46px]"
       >
-        Add to Cart
+        Idagdag sa Cart
       </button>
       <button
-        className="mt-2 text-sm text-emerald-600 w-full font-medium hover:underline"
+        className="mt-2 text-sm text-emerald-600 w-full font-medium hover:underline min-h-[38px]"
         onClick={() => setShowScanner(true)}
       >
         Scan Barcode

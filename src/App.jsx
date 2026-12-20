@@ -104,7 +104,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-gray-800 font-sans">
+    <div className="w-full max-w-md mx-auto px-3.5 pb-28 overflow-x-hidden min-w-0 min-h-screen bg-emerald-50/70 text-emerald-950 font-sans">
       <BudgetGuardHeader />
 
       <BudgetGuardrail
@@ -139,6 +139,21 @@ function App() {
             >
               Clear Cart
             </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-t border-emerald-100 p-3 shadow-sm z-40 min-w-0">
+        <div className="flex justify-between items-end gap-2">
+          <div>
+            <div className="text-xs text-slate-600 font-medium">Total:</div>
+            <div className="text-lg font-bold tabular-nums text-emerald-700">₱{runningTotal.toFixed(2)}</div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs text-slate-600 font-medium">Remaining Budget:</div>
+            <div className="text-lg font-bold tabular-nums">
+              {runningTotal >= budget ? <span className="text-red-600">₱0.00</span> : <span className="text-emerald-700">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
+            </div>
           </div>
         </div>
       </div>
