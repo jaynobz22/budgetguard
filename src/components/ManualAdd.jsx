@@ -8,15 +8,17 @@ export default function ManualAdd({ onAdd }) {
   const [price, setPrice] = useState('')
   const [showScanner, setShowScanner] = useState(false)
   const activeStore = getActiveStore()
+  const [unit, setUnit] = useState('pcs')
 
   const handleAdd = () => {
     if (!name.trim()) return
     const unitPrice = parseFloat(price) || 0
-    onAdd(name.trim(), Math.max(1, qty), unitPrice)
+    onAdd(name.trim(), Math.max(1, qty), unitPrice, unit)
     setName('')
     setQty(1)
     setPrice('')
     setShowScanner(false)
+    setUnit('pcs')
   }
 
   const handleScan = async (barcode) => {
@@ -58,13 +60,24 @@ export default function ManualAdd({ onAdd }) {
           onChange={e => setName(e.target.value)}
           className="bg-white border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
         />
-        <input
-          type="number"
-          min="1"
-          value={qty}
-          onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
-          className="bg-white border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min="1"
+            value={qty}
+            onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
+            className="bg-white border border-gray-200 rounded px-3 py-2 text-sm w-20 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          />
+          <select
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+            className="bg-white border border-emerald-200 rounded px-2 py-1 text-sm w-24 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          >
+            <option value="pcs">pcs</option>
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        </div>
         <input
           type="number"
           min="0"

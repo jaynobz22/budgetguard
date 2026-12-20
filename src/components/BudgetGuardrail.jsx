@@ -18,15 +18,34 @@ export default function BudgetGuardrail({
 
       <div className="mb-3">
         <label className="block text-xs text-emerald-600 mb-1">Active Store</label>
+        <div className="flex flex-wrap gap-2 mb-2">
+          {['Gaisano Calinan', 'Palengke'].map((s) => (
+            <button
+              key={s}
+              onClick={() => setActiveStore(s)}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border ${activeStore === s ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-white text-emerald-700 border-emerald-200'}`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
         <select
           value={activeStore}
           onChange={e => setActiveStore(e.target.value)}
-          className="bg-white border border-emerald-200 rounded px-3 py-2 text-emerald-800 focus:ring-2 focus:ring-emerald-400"
+          className="bg-white border border-emerald-200 rounded px-3 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400"
         >
           <option value="Gaisano Calinan">Gaisano Calinan</option>
+          <option value="Palengke">Palengke</option>
           <option value="SM City">SM City</option>
           <option value="Robinsons">Robinsons</option>
         </select>
+        <input
+          type="text"
+          placeholder="Custom store name"
+          defaultValue={activeStore}
+          onBlur={(e) => e.target.value.trim() && setActiveStore(e.target.value.trim())}
+          className="mt-2 w-full bg-white border border-emerald-200 rounded px-3 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400"
+        />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">

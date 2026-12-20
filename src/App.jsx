@@ -37,11 +37,11 @@ function App() {
         ? 'amber-500'
         : 'green-500'
 
-  const addItem = (name, qty, unitPrice) => {
+  const addItem = (name, qty, unitPrice, unit = 'pcs') => {
     const subtotal = Math.round(qty * unitPrice * 100) / 100
-    const newItem = { id: Date.now(), name, qty, unitPrice, subtotal }
+    const newItem = { id: Date.now(), name, qty, unitPrice, unit, subtotal }
     setCart(prev => [...prev, newItem])
-    setPending({ item: name, qty, unitPrice, subtotal, newItem })
+    setPending({ item: name, qty, unitPrice, unit, subtotal, newItem })
     setConfirming(true)
 
     const timer = setTimeout(() => {

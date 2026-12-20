@@ -8,7 +8,7 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
           <div className="flex-1">
             <div className="flex justify-between items-center">
               <span className="text-emerald-700 font-medium">{it.name}</span>
-              <span className="text-gray-600 text-sm">{it.qty} x ₱{it.unitPrice.toFixed(2)}</span>
+              <span className="text-gray-600 text-sm">{it.qty} {it.unit || 'pcs'} x ₱{it.unitPrice.toFixed(2)}</span>
             </div>
             <span className="text-emerald-600 font-mono text-sm">Subtotal: ₱{it.subtotal.toFixed(2)}</span>
           </div>
