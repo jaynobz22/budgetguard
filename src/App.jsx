@@ -11,6 +11,13 @@ function App() {
   const BUDGET_DEFAULT = 3000
   const WARNING_BUFFER_DEFAULT = 2900
 
+  // State first – everything else depends on it
+  const [budget, setBudget] = useState(() => BUDGET_DEFAULT)
+  const [warningBuffer, setWarningBuffer] = useState(() => WARNING_BUFFER_DEFAULT)
+  const [cart, setCart] = useState([])
+  const [pending, setPending] = useState(null)
+  const [confirming, setConfirming] = useState(false)
+
   // Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
   const safeRead = (key) => {
     try {
@@ -35,12 +42,6 @@ function App() {
   useEffect(() => {
     localStorage.setItem('budgetGuard', JSON.stringify({ budget, warningBuffer, cart }))
   }, [budget, warningBuffer, cart])
-
-  const [budget, setBudget] = useState(() => BUDGET_DEFAULT)
-  const [warningBuffer, setWarningBuffer] = useState(() => WARNING_BUFFER_DEFAULT)
-  const [cart, setCart] = useState([])
-  const [pending, setPending] = useState(null)
-  const [confirming, setConfirming] = useState(false)
 
   const runningTotal = cart.reduce((sum, it) => sum + it.subtotal, 0)
   const progressColor =
@@ -69,30 +70,32 @@ function App() {
   }
 
   const deleteItem = id => setCart(prev => prev.filter(it => it.id !== id))
-  const incrementQty = id =>
+  const incrementQty = id => {
     setCart(
       prev =>
         prev.map(it =>
           it.id === id ? { ...it, qty: it.qty + 1, subtotal: Math.round((it.qty + 1) * it.unitPrice * 100) / 100 } : it
         )
     )
-  const decrementQty = id =>
+  }
+  const decrementQty = id => {
     setCart(
       prev =>
-        prev.map(
-          it =>
-            it.id === id && it.qty > 1
-              ? { ...it, qty: it.qty - 1, subtotal: Math.round((it.qty - 1) * it.unitPrice * 100) / 100 }
-              : it
+        prev.map(it =>
+          it.id === id && it.qty > 0.1
+            ? { ...it, qty: Math.round((it.qty - 1) * 100) / 100, subtotal: Math.round((it.qty - 1) * it.unitPrice * 100) / 100 }
+            : it
         )
     )
-  const multiplyQty10 = id =>
+  }
+  const multiplyQty10 = id => {
     setCart(
       prev =>
         prev.map(it =>
           it.id === id ? { ...it, qty: it.qty * 10, subtotal: Math.round((it.qty * 10) * it.unitPrice * 100) / 100 } : it
         )
     )
+  }
 
   const clearCart = () => {
     if (window.confirm('Clear all items from cart?')) {
