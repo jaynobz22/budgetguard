@@ -1,0 +1,133 @@
+import { useState, useEffect } from 'react'
+import BudgetGuardHeader from './components/Header'
+import BudgetGuardrail from './components/BudgetGuardrail'
+import VoiceInput from './components/VoiceInput'
+import ManualAdd from './components/ManualAdd'
+import CartList from './components/CartList'
+import ConfirmationBar from './components/ConfirmationBar'
+
+function App() {
+  const BUDGET_DEFAULT = 3000
+  const WARNING_BUFFER_DEFAULT = 2900
+
+  // Load saved state from localStorage
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
+    if (saved.budget !== undefined) setBudget(saved.budget)
+    if (saved.warningBuffer !== undefined) setWarningBuffer(saved.warningBuffer)
+    if (Array.isArray(saved.cart)) setCart(saved.cart)
+  }, [])
+
+  // Persist to localStorage
+  useEffect(() => {
+    localStorage.setItem('budgetGuard', JSON.stringify({ budget, warningBuffer, cart }))
+  }, [budget, warningBuffer, cart])
+
+  const [budget, setBudget] = useState(() => BUDGET_DEFAULT)
+  const [warningBuffer, setWarningBuffer] = useState(() => WARNING_BUFFER_DEFAULT)
+  const [cart, setCart] = useState([])
+  const [pending, setPending] = useState(null)
+  const [confirming, setConfirming] = useState(false)
+
+  const runningTotal = cart.reduce((sum, it) => sum + it.subtotal, 0)
+  const progressColor =
+    runningTotal >= budget
+      ? 'red-500'
+      : runningTotal >= warningBuffer
+        ? 'amber-500'
+        : 'green-500'
+
+  const addItem = (name, qty, unitPrice) => {
+    const subtotal = Math.round(qty * unitPrice * 100) / 100
+    const newItem = { id: Date.now(), name, qty, unitPrice, subtotal }
+    setCart(prev => [...prev, newItem])
+    setPending({ item: name, qty, unitPrice, subtotal, newItem })
+    setConfirming(true)
+
+    const timer = setTimeout(() => {
+      setConfirming(false)
+      setPending(null)
+    }, 3000)
+    return () => clearTimeout(timer)
+  }
+
+  const removeLastItem = () => {
+    setCart(prev => prev.slice(0, -1))
+  }
+
+  const deleteItem = id => setCart(prev => prev.filter(it => it.id !== id))
+  const incrementQty = id =>
+    setCart(
+      prev =>
+        prev.map(it =>
+          it.id === id ? { ...it, qty: it.qty + 1, subtotal: Math.round((it.qty + 1) * it.unitPrice * 100) / 100 } : it
+        )
+    )
+  const decrementQty = id =>
+    setCart(
+      prev =>
+        prev.map(
+          it =>
+            it.id === id && it.qty > 1
+              ? { ...it, qty: it.qty - 1, subtotal: Math.round((it.qty - 1) * it.unitPrice * 100) / 100 }
+              : it
+        )
+    )
+  const multiplyQty10 = id =>
+    setCart(
+      prev =>
+        prev.map(it =>
+          it.id === id ? { ...it, qty: it.qty * 10, subtotal: Math.round((it.qty * 10) * it.unitPrice * 100) / 100 } : it
+        )
+    )
+
+  const clearCart = () => {
+    if (window.confirm('Clear all items from cart?')) {
+      setCart([])
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-white text-gray-800 font-sans">
+      <BudgetGuardHeader />
+
+      <BudgetGuardrail
+        budget={budget}
+        warningBuffer={warningBuffer}
+        runningTotal={runningTotal}
+        progressColor={progressColor}
+        setBudget={setBudget}
+        setWarningBuffer={setWarningBuffer}
+        activeStore={getActiveStore()}
+      />
+
+      <div className="container mx-auto px-4 py-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div>
+            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} />
+            <ManualAdd onAdd={addItem} />
+          </div>
+
+          <div className="space-y-4">
+            <ConfirmationBar pending={pending} onSave={() => setConfirming(false)} onRetry={() => setPending(null)} />
+            <CartList
+              cart={cart}
+              onDelete={deleteItem}
+              onIncrement={incrementQty}
+              onDecrement={decrementQty}
+              onMultiply10={multiplyQty10}
+            />
+            <button
+              onClick={clearCart}
+              className="w-full bg-red-100 text-red-800 py-2 rounded hover:bg-red-200 text-sm font-medium"
+            >
+              Clear Cart
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default App
