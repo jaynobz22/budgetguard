@@ -5,14 +5,27 @@ import VoiceInput from './components/VoiceInput'
 import ManualAdd from './components/ManualAdd'
 import CartList from './components/CartList'
 import ConfirmationBar from './components/ConfirmationBar'
+import { getActiveStore } from './lib/priceStore'
 
 function App() {
   const BUDGET_DEFAULT = 3000
   const WARNING_BUFFER_DEFAULT = 2900
 
+  // Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
+  const safeRead = (key) => {
+    try {
+      const raw = localStorage.getItem(key)
+      if (!raw) return {}
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+
   // Load saved state from localStorage
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
+    const saved = safeRead('budgetGuard')
     if (saved.budget !== undefined) setBudget(saved.budget)
     if (saved.warningBuffer !== undefined) setWarningBuffer(saved.warningBuffer)
     if (Array.isArray(saved.cart)) setCart(saved.cart)

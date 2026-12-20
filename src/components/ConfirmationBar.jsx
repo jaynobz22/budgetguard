@@ -1,7 +1,16 @@
 export default function ConfirmationBar({ pending, onSave, onRetry }) {
   if (!pending) return null
 
-  const stored = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
+  let stored = {}
+  try {
+    const raw = localStorage.getItem('budgetGuard')
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') stored = parsed
+    }
+  } catch {
+    stored = {}
+  }
   const symbol = stored.currency === 'PHP' ? '₱' :
     stored.currency === 'EUR' ? '€' :
     stored.currency === 'GBP' ? '£' :

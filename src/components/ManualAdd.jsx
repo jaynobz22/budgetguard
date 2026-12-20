@@ -26,7 +26,7 @@ export default function ManualAdd({ onAdd }) {
     if (found) {
       // Item already priced: quick-add sheet
       const itemName = found.itemName || 'Item'
-      const unitPrice = found.unitPrice || 0
+      const unitPrice = Number(found.unitPrice) || 0
       // prompt qty
       const confirmed = window.confirm(
         `Add "${itemName}" x 1 at ₱${unitPrice.toFixed(2)}? Subtotal: ₱${unitPrice.toFixed(2)}`
@@ -39,11 +39,14 @@ export default function ManualAdd({ onAdd }) {
     } else {
       // Not found yet: prompt user to enter details
       const itemName = prompt('Enter item name:') || 'Unknown item'
-      const unitPrice = prompt('Enter unit price (₱):') || 0
+      const unitPrice = prompt('Enter unit price (₱):')
       const qty = prompt('Enter quantity:', '1')
-      if (itemName && unitPrice !== null) {
-        savePrice({ barcode, storeName: activeStore, itemName, unitPrice: parseFloat(unitPrice) })
-        onAdd(itemName, parseInt(qty) || 1, parseFloat(unitPrice))
+      if (itemName && typeof unitPrice === 'string' && itemName && unitPrice.trim() !== '') {
+        const parsedPrice = parseFloat(unitPrice)
+        if (!isNaN(parsedPrice)) {
+          savePrice({ barcode, storeName: activeStore, itemName, unitPrice: parsedPrice })
+          onAdd(itemName, parseInt(qty) || 1, parsedPrice)
+        }
       }
     }
     setShowScanner(false)

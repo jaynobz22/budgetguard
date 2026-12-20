@@ -10,11 +10,19 @@ export function setActiveStore(storeName) {
   localStorage.setItem(ACTIVE_STORE_KEY, storeName);
 }
 
-// Load price records from localStorage on first import
-let priceCache = JSON.parse(localStorage.getItem(PRICES_KEY) || '[]');
+// Load price records from localStorage on first import (safe parse)
+let priceCache = []
+try {
+  const raw = localStorage.getItem(PRICES_KEY)
+  if (raw) {
+    priceCache = JSON.parse(raw)
+  }
+} catch {
+  // Invalid or missing data — start with empty array
+}
 
 function syncCache() {
-  localStorage.setItem(PRICES_KEY, JSON.stringify(priceCache));
+  localStorage.setItem(PRICES_KEY, JSON.stringify(priceCache))
 }
 
 // Lookup a price record by store name and barcode
