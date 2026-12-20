@@ -1,4 +1,4 @@
-const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$', USD: '$' }
+const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
 
 function getCurrencySymbol() {
   try {

@@ -97,7 +97,7 @@ export default function ManualAdd({ onAdd }) {
         onClick={handleAdd}
         className="w-full bg-emerald-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition min-h-[46px]"
       >
-        Idagdag sa Cart
+        Add to Cart
       </button>
       <button
         className="mt-2 text-sm text-emerald-600 w-full font-medium hover:underline min-h-[38px]"

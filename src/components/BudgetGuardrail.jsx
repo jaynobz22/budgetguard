@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getActiveStore, setActiveStore } from '../lib/priceStore'
 
-const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$', USD: '$' }
+const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
 
 export default function BudgetGuardrail({
   budget,

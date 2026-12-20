@@ -36,7 +36,7 @@ export default function AuthView({ onSuccess }) {
           onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
           className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
         >
-          {mode === 'login' ? 'Mag‑register' : 'Mag-login'}
+          {mode === 'login' ? 'Register' : 'Login'}
         </button>
       </header>
 
@@ -105,7 +105,7 @@ export default function AuthView({ onSuccess }) {
           )}
 
           <button type="submit" className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]">
-            {mode === 'login' ? 'Mag‑login' : 'Gumawa ng Account'}
+            {mode === 'login' ? 'Login' : 'Create Account'}
           </button>
         </form>
       </main>

@@ -11,18 +11,54 @@ export function setActiveStore(storeName) {
 }
 
 // Load price records from localStorage on first import (safe parse)
-let priceCache = []
-try {
-  const raw = localStorage.getItem(PRICES_KEY)
-  if (raw) {
-    priceCache = JSON.parse(raw)
+function loadFromLocalStorage() {
+  try {
+    const raw = localStorage.getItem(PRICES_KEY);
+    if (raw) {
+      return JSON.parse(raw);
+    }
+  } catch {
+    // Invalid or missing data — start with empty array
   }
-} catch {
-  // Invalid or missing data — start with empty array
+  return [];
 }
 
+let priceCache = loadFromLocalStorage();
+
 function syncCache() {
-  localStorage.setItem(PRICES_KEY, JSON.stringify(priceCache))
+  localStorage.setItem(PRICES_KEY, JSON.stringify(priceCache));
+}
+
+// Normalize a record coming from /api/prices into our internal shape
+function normalizeRecord(r) {
+  return {
+    barcode: r.barcode,
+    storeName: r.storeName || r.store_name,
+    itemName: r.itemName || r.item_name,
+    unitPrice: r.unitPrice || r.unit_price,
+    updatedAt: r.updatedAt || r.updated_at
+  };
+}
+
+// Sync with /api/prices when online; otherwise keep localStorage data
+export async function syncWithApi() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.onLine) return;
+    const res = await fetch('/api/prices');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      priceCache = data.map(normalizeRecord);
+      syncCache();
+    }
+  } catch {
+    // Offline or API error — keep existing local data
+  }
+}
+
+// Kick off sync on load if online
+if (typeof navigator !== 'undefined' && navigator.onLine) {
+  syncWithApi();
 }
 
 // Lookup a price record by store name and barcode
@@ -36,8 +72,31 @@ export async function lookupPrice(storeName, barcode) {
   return entry || null;
 }
 
-// Save a new price record
+// Save a new price record (prefer server sync when online)
 export async function savePrice({ barcode, storeName, itemName, unitPrice }) {
+  // Try server sync when online
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      const res = await fetch('/api/prices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeName, barcode, itemName, unitPrice })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          priceCache = data.map(normalizeRecord);
+        } else {
+          // single record response
+          priceCache = [normalizeRecord(data)];
+        }
+        syncCache();
+        return data;
+      }
+    } catch {
+      // fall through to local save
+    }
+  }
   const record = {
     barcode: barcode.trim(),
     storeName: storeName.trim(),

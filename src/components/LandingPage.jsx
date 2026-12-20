@@ -57,7 +57,7 @@ export default function LandingPage({ onRegister, onLogin }) {
 
       <main className="px-3.5 py-6">
         <h2 className="text-2xl font-bold text-emerald-700">Your smart budget companion</h2>
-        <p className="text-sm text-emerald-600 mt-1">Scan o sabihin—alam ang total bago mag‑cashier.</p>
+        <p className="text-sm text-emerald-600 mt-1">Scan or say the total before checkout.</p>
       </main>
 
       {/* Free vs Paid (Pro) comparison */}
@@ -76,7 +76,7 @@ export default function LandingPage({ onRegister, onLogin }) {
         <div className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-4 min-w-0">
           <h3 className="text-sm font-semibold text-emerald-700 mb-2">Paid / Pro (₱149 one‑time)</h3>
           <ul className="text-xs text-slate-600 space-y-1.5">
-            <li>Lahat ng nasa Free</li>
+            <li>All of the Free features</li>
             <li>Hands‑free Voice‑to‑Cart (Item · Qty · Price at Item · Price · Qty Palengke mode)</li>
           </ul>
         </div>
@@ -88,13 +88,13 @@ export default function LandingPage({ onRegister, onLogin }) {
           onClick={handleRegister}
           className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
         >
-          Gumawa ng Account
+          Create Account
         </button>
         <button
           onClick={handleLogin}
           className="w-full bg-white border border-emerald-300 text-emerald-700 py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
         >
-          Mag-login
+          Login
         </button>
       </div>
     </div>

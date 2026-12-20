@@ -66,7 +66,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
       >
         Activate Paid (Demo)
       </button>
-      <button onClick={closeUpgrade} className="mt-2 text-xs text-emerald-600 underline">Bawi</button>
+      <button onClick={closeUpgrade} className="mt-2 text-xs text-emerald-600 underline">Close</button>
     </div>
   )
 
@@ -125,7 +125,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
 
       {/* Transcript */}
       <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex items-center gap-2 min-w-0">
-        {listening && <span className="text-emerald-500 animate-pulse">🔴 nakikinig...</span>}
+        {listening && <span className="text-emerald-500 animate-pulse">🔴 Listening...</span>}
         {transcript && <span className="font-mono truncate">{transcript}</span>}
       </div>
 
