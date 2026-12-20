@@ -74,9 +74,36 @@ export default {
       return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
     }
 
-    // GET /api/prices
+    // GET /api/prices – optional ?store=…&barcode=…
     if (pathname === '/api/prices' && request.method === 'GET') {
-      return new Response(JSON.stringify([]), { headers: { 'Content-Type': 'application/json' } });
+      const params = new URLSearchParams(url.search);
+      const store = params.get('store') || undefined;
+      const barcode = params.get('barcode') || undefined;
+      try {
+        let rows;
+        if (store) {
+          rows = await sql`SELECT store_name, barcode, item_name, unit_price, updated_at FROM bg_branch_prices WHERE store_name = ${store}`;
+        } else if (barcode) {
+          rows = await sql`SELECT store_name, barcode, item_name, unit_price, updated_at FROM bg_branch_prices WHERE barcode = ${barcode}`;
+        } else {
+          rows = await sql`SELECT store_name, barcode, item_name, unit_price, updated_at FROM bg_branch_prices`;
+        }
+        const data = rows.map(r => ({
+          storeName: r.store_name,
+          barcode: r.barcode,
+          itemName: r.item_name,
+          unitPrice: Number(r.unit_price),
+          updatedAt: r.updated_at,
+        }));
+        return new Response(JSON.stringify(data), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({ error: 'Failed to fetch prices' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
     }
 
     // POST /api/prices

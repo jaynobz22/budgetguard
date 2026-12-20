@@ -85,12 +85,14 @@ export default function LandingPage({ onRegister, onLogin }) {
       {/* CTA Buttons */}
       <div className="px-3.5 pt-4 space-y-2.5">
         <button
+          type="button"
           onClick={handleRegister}
           className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
         >
           Create Account
         </button>
         <button
+          type="button"
           onClick={handleLogin}
           className="w-full bg-white border border-emerald-300 text-emerald-700 py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
         >

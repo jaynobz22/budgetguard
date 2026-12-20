@@ -4,10 +4,13 @@ import authStore from '../lib/authStore'
 export default function AuthView({ onSuccess }) {
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [form, setForm] = useState({ fullName: '', email: '', password: '', plan: 'free' })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const { fullName, email, password, plan } = form
+    setLoading(true)
+    setError('')
     try {
       if (mode === 'register') {
         await authStore.registerUser({ fullName, email, password, plan })
@@ -18,7 +21,9 @@ export default function AuthView({ onSuccess }) {
       if (onSuccess) onSuccess(user)
       window.location.hash = '#/dashboard'
     } catch (err) {
-      alert(err.message || 'Authentication failed.')
+      setError(err.message || 'Authentication failed.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -44,6 +49,7 @@ export default function AuthView({ onSuccess }) {
         <h2 className="text-2xl font-bold text-emerald-700 mb-4">
           {mode === 'login' ? 'Mag‑login' : 'Mag‑register'}
         </h2>
+        {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
 
         <form onSubmit={handleSubmit} className="space-y-3 min-w-0">
           {mode === 'register' && (
@@ -104,7 +110,11 @@ export default function AuthView({ onSuccess }) {
             </>
           )}
 
-          <button type="submit" className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]">
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
+          >
             {mode === 'login' ? 'Login' : 'Create Account'}
           </button>
         </form>
