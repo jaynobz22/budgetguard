@@ -80,11 +80,8 @@ export default function BudgetGuardrail({
 
       <div className="w-full bg-gray-200 rounded h-4 overflow-hidden mb-3">
         <div
-          className={`
-            h-full transition-all duration-300 ease-in-out 
-            bg-gradient-to-r from-emerald-400 via-emerald-500 to-${progressColor} 
-            style={{ width: `${pct}%` }}
-          `}
+          style={{ width: `${pct}%` }}
+          className="h-full transition-all duration-300 ease-in-out bg-gradient-to-r from-emerald-400 via-emerald-500"
         />
       </div>
 
