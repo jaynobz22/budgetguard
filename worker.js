@@ -5,6 +5,13 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname;
     if (!pathname.startsWith('/api/')) {
+      if (pathname.startsWith('/assets/')) {
+        const resp = await env.ASSETS.fetch(request);
+        if (resp.status === 404 || (resp.headers.get('content-type')?.includes('text/html'))) {
+          return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain' } });
+        }
+        return resp;
+      }
       return env.ASSETS.fetch(request);
     }
     const sql = neon(env.DATABASE_URL);
