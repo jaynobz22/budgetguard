@@ -1,4 +1,5 @@
 import React from 'react'
+import authStore from '../lib/authStore'
 
 export default function LandingPage({ onRegister, onLogin }) {
   const handleRegister = async () => {
@@ -11,7 +12,7 @@ export default function LandingPage({ onRegister, onLogin }) {
       return
     }
     try {
-      await window.budgetGuard.registerUser({ fullName, email, password, plan })
+      await authStore.registerUser({ fullName, email, password, plan })
       window.location.hash = '#/dashboard'
     } catch (e) {
       alert(e.message || 'Registration failed.')
@@ -26,7 +27,7 @@ export default function LandingPage({ onRegister, onLogin }) {
       return
     }
     try {
-      await window.budgetGuard.loginUser({ email, password })
+      await authStore.loginUser({ email, password })
       window.location.hash = '#/dashboard'
     } catch (e) {
       alert(e.message || 'Login failed.')
