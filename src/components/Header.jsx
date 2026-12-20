@@ -7,6 +7,15 @@ export default function BudgetGuardHeader() {
   return (
     <header className="bg-emerald-100 border-b border-emerald-200 py-2 px-3 min-w-0">
       <div className="flex items-center justify-between gap-2 min-w-0">
+        <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-extrabold tracking-tight">
+            <span className="text-[#1852D6]">Budget</span>
+            <span className="text-[#05A86B]">Guard</span>
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           {/* Emerald shield icon */}
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2" className="shrink-0">
@@ -15,16 +24,14 @@ export default function BudgetGuardHeader() {
           </svg>
           <h1 className="text-lg font-bold text-emerald-700 truncate">BudgetGuard</h1>
         </div>
-        <button
-          onClick={() => setShowSettings((v) => !v)}
-          className="p-2 rounded-lg bg-white border border-emerald-200 text-emerald-700 min-h-[38px] min-w-[38px]"
-          aria-label="Settings"
-        >
-          ⚙
-        </button>
       </div>
-      <p className="text-xs text-emerald-600 mt-1 truncate">Scan o sabihin—alam ang total bago mag-cashier.</p>
-      {showSettings && <SettingsBar />}
+      <button
+        onClick={() => setShowSettings((v) => !v)}
+        className="p-2 rounded-lg bg-white border border-emerald-200 text-emerald-700 min-h-[38px] min-w-[38px]"
+        aria-label="Settings"
+      >
+        ⚙
+      </button>
     </header>
   )
 }
