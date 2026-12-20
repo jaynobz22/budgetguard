@@ -38,11 +38,12 @@ export default function LandingPage({ onRegister, onLogin }) {
       <header className="bg-emerald-100 border-b border-emerald-200 py-2 px-3 flex items-center justify-between min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-extrabold tracking-tight">
               <span className="text-[#1852D6]">Budget</span>
               <span className="text-[#05A86B]">Guard</span>
             </span>
+            <p className="text-xs text-emerald-600">Check Before You Pay</p>
           </div>
         </div>
         <div className="flex items-center gap-2 min-w-0">
