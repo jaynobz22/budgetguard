@@ -14,12 +14,19 @@ import { playDetectBeep } from './utils/feedbackSound'
 function App() {
   const BUDGET_DEFAULT = 3000
 
-  const user = authStore.getSessionUser()
+   const [authScreen, setAuthScreen] = useState('landing')
+   const [sessionUser, setSessionUser] = useState(authStore.getSessionUser())
+
+  const user = sessionUser
   if (!user) {
-    if (window.location.hash.includes('register') || window.location.hash.includes('login')) {
-      return <AuthView onSuccess={() => { window.location.hash = '#/dashboard' }} />
+    switch (authScreen) {
+      case 'login':
+        return <AuthView initialMode="login" onSuccess={() => { setAuthScreen('landing'); window.location.hash = '#/dashboard' }} />
+      case 'register':
+        return <AuthView initialMode="register" onSuccess={() => { setAuthScreen('landing'); window.location.hash = '#/dashboard' }} />
+      default:
+        return <LandingPage onRegister={() => { setAuthScreen('register'); window.location.hash = '#/register' }} onLogin={() => { setAuthScreen('login'); window.location.hash = '#/login' }} />
     }
-    return <LandingPage onRegister={() => { window.location.hash = '#/register' }} onLogin={() => { window.location.hash = '#/login' }} />
   }
   const WARNING_BUFFER_DEFAULT = 2900
 
@@ -50,12 +57,24 @@ function App() {
     if (Array.isArray(saved.cart)) setCart(saved.cart)
   }, [])
 
+  // Sync session user from authStore
+  useEffect(() => {
+    setSessionUser(authStore.getSessionUser())
+  }, [])
+
   // Persist to localStorage
   useEffect(() => {
     localStorage.setItem('budgetGuard', JSON.stringify({ budget, warningBuffer, cart }))
   }, [budget, warningBuffer, cart])
 
   const runningTotal = cart.reduce((sum, it) => sum + it.subtotal, 0)
+
+  // Ensure correct precedence: subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
+  const taxEnabled = false
+  const taxRate = 0
+  const subtotal = runningTotal
+  const totalWithTax = subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
+
   const progressColor =
     runningTotal >= budget
       ? 'red-500'

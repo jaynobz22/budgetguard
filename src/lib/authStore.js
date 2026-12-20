@@ -2,14 +2,12 @@
 async function computeHash(input) {
   try {
     if (typeof window !== 'undefined' && window.crypto) {
-      return window.crypto.subtle.digest('SHA-256', input).then(res => new TextEncoder().encode(res).slice(0, 32).toString('base64'))
+      return window.crypto.subtle.digest('SHA-256', input).then(res => new TextEncoder().encode(res).slice(0,32).toString('base64'))
     } else {
       const salt = 'salt-' + Date.now().toString(36)
-      return window.crypto.subtle.digest('SHA-256', `${salt}:${input}`).then(res => new TextEncoder().encode(res).slice(0, 32).toString('base64'))
+      return window.crypto.subtle.digest('SHA-256', `${salt}:${input}`).then(res => new TextEncoder().encode(res).slice(0,32).toString('base64'))
     }
-  } catch (_) {
-    return 'none'
-  }
+  } catch (_) { return 'none' }
 }
 
 const CURRENCY_OPTIONS = [
@@ -19,110 +17,82 @@ const CURRENCY_OPTIONS = [
   { code: 'JPY', symbol: '¥' },
   { code: 'SGD', symbol: 'S$' },
   { code: 'AUD', symbol: 'A$' },
-  { code: 'CAD', symbol: 'CA$' },
+  { code: 'CAD', symbol: 'CA$' }
 ]
 
-export default function authStore() {
-  // Keys for user data and session
-  const USERS_KEY = 'budgetGuard_users'
-  const SESSION_KEY = 'budgetGuard_session'
+let users = []
+let currentSessionUser = null
 
-  let users = []
-  let currentSessionUser = null
+export default {
+  registerUser,
+  loginUser,
+  logoutUser,
+  getSessionUser,
+  updateUserPlan,
+  persistSettings
+}
 
-  // Load users & session on first import
-  try {
-    const rawUsers = localStorage.getItem(USERS_KEY)
-    if (rawUsers) {
-      users = JSON.parse(rawUsers)
-    }
-  } catch {
-    users = []
+export async function registerUser({ fullName, email, password, plan }) {
+  const hash = await computeHash(password)
+  const user = {
+    id: Date.now(),
+    fullName: fullName,
+    email,
+    passwordHash: hash,
+    plan,
+    createdAt: new Date().toISOString()
   }
+  users.push(user)
+  persistSettings()
+  currentSessionUser = user
+  return user
+}
 
-  try {
-    const rawSession = localStorage.getItem(SESSION_KEY)
-    if (rawSession) {
-      currentSessionUser = JSON.parse(rawSession)
-    }
-  } catch {
-    currentSessionUser = null
+export async function loginUser({ email, password }) {
+  const storedUsers = users.find(u => u.email === email)
+  if (!storedUsers) {
+    throw new Error('Invalid or non‑existent account')
   }
-
-  const persistSettings = () => {
-    const prev = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
-    const next = {
-      ...prev,
-      language: users.length ? users[users.length - 1].fullName : 'taglish',
-      currency: 'PHP',
-      taxEnabled: users.length ? users[users.length - 1].taxEnabled : false,
-      taxRate: users.length ? parseFloat(users[users.length - 1].taxRate) : 0,
-      soundEnabled: true,
-    }
-    localStorage.setItem('budgetGuard', JSON.stringify(next))
+  const hash = await computeHash(password)
+  const user = {
+    id: storedUsers.id,
+    fullName: storedUsers.fullName,
+    email,
+    passwordHash: hash,
+    plan: storedUsers.plan,
+    createdAt: storedUsers.createdAt
   }
+  currentSessionUser = user
+  persistSettings()
+  return user
+}
 
-  async function registerUser({ fullName, email, password, plan }) {
-    const hash = await computeHash(password)
-    const user = {
-      id: Date.now(),
-      fullName: fullName,
-      email,
-      passwordHash: hash,
-      plan,
-      createdAt: new Date().toISOString(),
-    }
-    users.push(user)
-    persistSettings()
-    // Log straight into dashboard after registration
-    currentSessionUser = user
-    return user
-  }
+export async function logoutUser() {
+  currentSessionUser = null
+  persistSettings()
+}
 
-  async function loginUser({ email, password }) {
-    const storedUsers = users.find(u => u.email === email)
-    if (!storedUsers) {
-      throw new Error('Invalid or non‑existent account')
-    }
-    const hash = await computeHash(password)
-    const user = {
-      id: storedUsers.id,
-      fullName: storedUsers.fullName,
-      email,
-      passwordHash: hash,
-      plan: storedUsers.plan,
-      createdAt: storedUsers.createdAt,
-    }
-    currentSessionUser = user
-    persistSettings()
-    return user
-  }
+export function getSessionUser() {
+  return currentSessionUser
+}
 
-  async function logoutUser() {
-    currentSessionUser = null
+export function updateUserPlan(plan) {
+  const idx = users.findIndex(u => u.id === currentSessionUser?.id)
+  if (idx !== -1) {
+    users[idx].plan = plan
     persistSettings()
   }
+}
 
-  function getSessionUser() {
-    return currentSessionUser
+function persistSettings() {
+  const prev = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
+  const next = {
+    ...prev,
+    language: users.length ? users[users.length - 1].fullName : 'taglish',
+    currency: 'PHP',
+    taxEnabled: users.length ? users[users.length - 1].taxEnabled : false,
+    taxRate: users.length ? parseFloat(users[users.length - 1].taxRate) : 0,
+    soundEnabled: true
   }
-
-  function updateUserPlan(plan) {
-    const idx = users.findIndex(u => u.id === currentSessionUser?.id)
-    if (idx !== -1) {
-      users[idx].plan = plan
-      persistSettings()
-    }
-  }
-
-  return {
-    users,
-    currentSessionUser,
-    persistSettings,
-    registerUser,
-    loginUser,
-    logoutUser,
-    getSessionUser,
-    updateUserPlan,
-  }
+  localStorage.setItem('budgetGuard', JSON.stringify(next))
 }
