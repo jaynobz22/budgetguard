@@ -4,7 +4,8 @@ export default {
   logoutUser,
   getSessionUser,
   updateUserPlan,
-  persistSettings
+  persistSettings,
+  refreshSession
 };
 
 export async function registerUser({ fullName, email, password, plan }) {
@@ -142,3 +143,15 @@ const CURRENCY_OPTIONS = [
   { code: 'AUD', symbol: 'A$' },
   { code: 'CAD', symbol: 'CA$' }
 ];
+
+export async function refreshSession() {
+  const token = localStorage.getItem('budgetGuard_token');
+  if (!token) return null;
+  const res = await fetch('/api/auth/me', {headers: {authorization: `Bearer ${token}`}, cache: 'no-store'});
+  if (res.status === 401) {
+    localStorage.removeItem('budgetGuard_token'); localStorage.removeItem('budgetGuard_session'); currentSessionUser = null; return null;
+  }
+  if (!res.ok) throw new Error('Cannot verify your subscription right now.');
+  const {user} = await res.json();
+  currentSessionUser = user; localStorage.setItem('budgetGuard_session', JSON.stringify(user)); return user;
+}

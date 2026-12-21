@@ -10,6 +10,7 @@ import AuthView from './components/AuthView'
 import BottomTabs from './components/BottomTabs'
 import HelpPages, { HelpFooter, useHelpPath } from './components/HelpPages'
 import PricesPanel from './components/PricesPanel'
+import SubscriptionPanel, { PaymentAdmin } from './components/SubscriptionPanel'
 import SettingsBar from './components/SettingsBar'
 import { getActiveStore } from './lib/priceStore'
 import authStore from './lib/authStore'
@@ -53,7 +54,10 @@ function App() {
 
   // Sync session user from authStore
   useEffect(() => {
-    setSessionUser(authStore.getSessionUser())
+    let mounted = true;
+    const refresh = () => authStore.refreshSession().then(u => { if (mounted) setSessionUser(u) }).catch(() => { if (mounted) setSessionUser(u => u ? {...u, plan: 'free'} : null) });
+    refresh(); window.addEventListener('focus', refresh);
+    return () => { mounted = false; window.removeEventListener('focus', refresh) };
   }, [])
 
   // Persist only while signed in, so a signed-out render cannot wipe saved data
@@ -63,6 +67,8 @@ function App() {
   }, [budget, warningBuffer, cart, sessionUser])
 
   const user = sessionUser
+
+  if (helpPath === '/payment-admin') return <PaymentAdmin />
 
   if (helpPath !== '/') return <HelpPages path={helpPath} />
 
@@ -165,14 +171,6 @@ function App() {
           <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
             {user.plan === 'paid' ? 'PAID · PRO' : 'FREE'}
           </span>
-          {user.plan !== 'paid' && (
-            <button
-              onClick={() => authStore.updateUserPlan('paid')}
-              className="px-2 py-1 rounded-lg bg-accent text-on-accent text-xs font-semibold"
-            >
-              Upgrade to Pro
-            </button>
-          )}
           <button
             onClick={async () => {
               await authStore.logoutUser()
@@ -186,7 +184,7 @@ function App() {
         </div>
       </div>
 
-      <SettingsBar /><HelpFooter /></section>}
+      <SubscriptionPanel user={user} onUser={setSessionUser} /><SettingsBar /><HelpFooter /></section>}
 
       {activeTab === 'cart' && <>
       <BudgetGuardrail
@@ -202,7 +200,7 @@ function App() {
       <div className="container mx-auto px-4 py-6">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
-            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} plan={user?.plan || 'free'} />
+            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} plan={user?.plan || 'free'} proUntil={user?.proUntil} onUpgrade={() => setActiveTab('account')} />
             <ManualAdd onAdd={addItem} />
           </div>
 

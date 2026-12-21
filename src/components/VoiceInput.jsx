@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { isProActive } from '../../payments/rules.mjs'
 import { parseSpeech } from '../utils/parseSpeech'
 import { playDetectBeep } from '../utils/feedbackSound'
 
-export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
+export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil, onUpgrade }) {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [orderMode, setOrderMode] = useState('qtyPrice') // 'qtyPrice' | 'priceQty'
@@ -18,7 +19,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
   const availableLangs = LANG_GROUPS[languageMode]
 
   const startListening = () => {
-    if (plan !== 'paid') {
+    if (plan !== 'paid' || !isProActive(proUntil)) {
       setShowUpgrade(true)
       return
     }
@@ -61,10 +62,10 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
       <h3 className="text-xs font-semibold text-accent-bright mb-1.5">Upgrade to Pro (Paid)</h3>
       <p className="text-xs text-soft mb-3">Hindi pa available ang Voice-to-Cart sa free plan. Isa ito sa paid version.</p>
       <button
-        onClick={() => { window.dispatchEvent(new CustomEvent('upgrade-to-paid')); closeUpgrade() }}
+        onClick={() => { onUpgrade?.(); closeUpgrade() }}
         className="w-full bg-accent text-on-accent py-2 rounded-lg text-xs font-semibold min-h-[40px]"
       >
-        Activate Paid (Demo)
+        Subscribe · ₱150/month
       </button>
       <button onClick={closeUpgrade} className="mt-2 text-xs text-accent-bright underline">Close</button>
     </div>

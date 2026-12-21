@@ -86,16 +86,7 @@ export default function AuthView({ initialMode = 'login', onSuccess }) {
                   placeholder="Create a password"
                 />
               </div>
-              <div className="flex gap-2">
-                <label className="flex items-center gap-1">
-                  <input type="radio" name="reg-plan" value="free" checked={form.plan === 'free'} onChange={(e) => setForm({ ...form, plan: e.target.value })} className="rounded w-4 h-4" />
-                  Free
-                </label>
-                <label className="flex items-center gap-1">
-                  <input type="radio" name="reg-plan" value="paid" checked={form.plan === 'paid'} onChange={(e) => setForm({ ...form, plan: e.target.value })} className="rounded w-4 h-4" />
-                  Paid (Pro demo)
-                </label>
-              </div>
+              <p className="text-sm text-soft">Start with Free. Subscribe to Pro for ₱150/month from Account after registration.</p>
             </>
           )}
 

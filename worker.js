@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { publicUser, paymentInput, PRO_PRICE } from './payments/rules.mjs';
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer))
@@ -56,7 +57,7 @@ export default {
     if (!env.DATABASE_URL) {
       return new Response(
         JSON.stringify({ error: 'DATABASE_URL environment variable is not set.' }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
+        { status: 500, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
       );
     }
 
@@ -75,7 +76,7 @@ export default {
       if (!token) return null;
       try {
         const rows = await sql`
-          SELECT u.id, u.full_name, u.email, u.plan, u.created_at
+          SELECT u.id, u.full_name, u.email, u.plan, u.pro_until, u.created_at
           FROM bg_sessions s
           JOIN bg_users u ON u.id = s.user_id
           WHERE s.token = ${token} AND s.expires_at > NOW()
@@ -83,11 +84,68 @@ export default {
         `;
         if (!rows || rows.length === 0) return null;
         const r = rows[0];
-        return { id: r.id, fullName: r.full_name, email: r.email, plan: r.plan, createdAt: r.created_at };
+        return publicUser(r);
       } catch {
         return null;
       }
     };
+
+    if (pathname.startsWith('/api/subscription') || pathname.startsWith('/api/admin/payments')) {
+      const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+      try {
+        const isAdmin = pathname.startsWith('/api/admin/payments');
+        let user;
+        if (isAdmin) {
+          if (!env.PAYMENT_ADMIN_KEY || env.PAYMENT_ADMIN_KEY.length < 32) return json({ error: 'Payment review is not configured.' }, 503);
+          if (!ctCompare(getToken(), env.PAYMENT_ADMIN_KEY)) return json({ error: 'Unauthorized' }, 401);
+        } else {
+          user = await getSessionUser();
+          if (!user) return json({ error: 'Please log in again.' }, 401);
+          if (!env.PAYMENT_ADMIN_KEY || env.PAYMENT_ADMIN_KEY.length < 32) return json({ error: 'Payments are not open yet. Contact jdabblogger@gmail.com before sending money.' }, 503);
+        }
+        if (pathname === '/api/subscription' && request.method === 'GET') {
+          const payments = await sql`SELECT id, reference, paid_on, amount, status, review_note, pro_until, created_at FROM bg_payments WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 30`;
+          return json({ user, payments, price: PRO_PRICE });
+        }
+        if (pathname === '/api/subscription' && request.method === 'POST') {
+          let input;
+          try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }
+          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${PRO_PRICE}) ON CONFLICT DO NOTHING RETURNING id, reference, status`;
+          if (!rows.length) return json({ error: 'A request is already pending or this reference was already submitted. Check your payment history or contact support.' }, 409);
+          return json({ payment: rows[0] }, 201);
+        }
+        if (pathname === '/api/admin/payments' && request.method === 'GET') {
+          const payments = await sql`SELECT p.*, u.email, u.full_name FROM bg_payments p JOIN bg_users u ON u.id = p.user_id ORDER BY (p.status = 'pending') DESC, p.created_at DESC LIMIT 100`;
+          return json({ payments });
+        }
+        const match = pathname.match(/^\/api\/admin\/payments\/([a-f0-9-]{36})$/);
+        if (match && request.method === 'PATCH') {
+          const body = await readJson(request);
+          if (!body || !['approved','rejected'].includes(body.status) || body.verified !== true) return json({ error: 'Confirm that you checked the actual bank transaction first.' }, 400);
+          const note = typeof body.note === 'string' ? body.note.trim().slice(0,300) : '';
+          if (body.status === 'rejected' && !note) return json({ error: 'Please explain why this request is rejected.' }, 400);
+          // Lock the user then the payment; one atomic statement grants one month only once.
+          const rows = body.status === 'approved' ? await sql`
+            WITH locked_user AS MATERIALIZED (
+              SELECT u.id, u.pro_until FROM bg_users u JOIN bg_payments p ON p.user_id = u.id WHERE p.id = ${match[1]} FOR UPDATE OF u
+            ), verified AS (
+              UPDATE bg_payments p SET status = 'approved', review_note = ${note},
+                pro_until = GREATEST(NOW(), lu.pro_until) + INTERVAL '1 month', updated_at = NOW()
+              FROM locked_user lu WHERE p.id = ${match[1]} AND p.user_id = lu.id AND p.status = 'pending' RETURNING p.*
+            ), granted AS (
+              UPDATE bg_users u SET pro_until = v.pro_until, plan = 'paid', updated_at = NOW()
+              FROM verified v WHERE u.id = v.user_id RETURNING u.id
+            ) SELECT v.* FROM verified v JOIN granted g ON g.id = v.user_id
+          ` : await sql`UPDATE bg_payments SET status = 'rejected', review_note = ${note}, updated_at = NOW() WHERE id = ${match[1]} AND status = 'pending' RETURNING *`;
+          if (!rows.length) return json({ error: 'This request was already reviewed or does not exist. Refresh the list.' }, 409);
+          return json({ payment: rows[0] });
+        }
+        return json({ error: 'Not found' }, 404);
+      } catch(e) {
+        // Do not expose database internals or private connection details.
+        return json({ error: 'Payment service is unavailable. Contact support; do not send another payment.' }, 503);
+      }
+    }
 
     // ----------------------------------------------------
     // POST /api/auth/register
@@ -98,7 +156,7 @@ export default {
       if (!fullName || !email || !password) {
         return new Response(JSON.stringify({ error: 'Please fill all required fields.' }), {
           status: 400,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
 
@@ -110,19 +168,19 @@ export default {
         if (existing.length > 0) {
           return new Response(JSON.stringify({ error: 'An account with this email already exists.' }), {
             status: 400,
-            headers: { 'Content-Type': 'application/json' }
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
           });
         }
 
         const salt = randomHex(16);
         const digest = await hashPassword(password, salt);
         const passwordHash = `${salt}:${digest}`;
-        const userPlan = plan === 'paid' ? 'paid' : 'free';
+        const userPlan = 'free'; // Only a verified payment may grant Pro.
 
         const inserted = await sql`
           INSERT INTO bg_users (full_name, email, password_hash, plan)
           VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan})
-          RETURNING id, full_name, email, plan, created_at
+          RETURNING id, full_name, email, plan, pro_until, created_at
         `;
         const newUser = inserted[0];
 
@@ -135,20 +193,14 @@ export default {
         return new Response(
           JSON.stringify({
             token,
-            user: {
-              id: newUser.id,
-              fullName: newUser.full_name,
-              email: newUser.email,
-              plan: newUser.plan,
-              createdAt: newUser.created_at
-            }
+            user: publicUser(newUser)
           }),
-          { headers: { 'Content-Type': 'application/json' } }
+          { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
         );
       } catch (e) {
         return new Response(JSON.stringify({ error: e.message || 'Registration failed.' }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
     }
@@ -162,7 +214,7 @@ export default {
       if (!email || !password) {
         return new Response(JSON.stringify({ error: 'Email and password required.' }), {
           status: 400,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
 
@@ -170,7 +222,7 @@ export default {
 
       try {
         const rows = await sql`
-          SELECT id, full_name, email, password_hash, plan, created_at
+          SELECT id, full_name, email, password_hash, plan, pro_until, created_at
           FROM bg_users
           WHERE email = ${cleanEmail}
           LIMIT 1
@@ -179,7 +231,7 @@ export default {
         if (!rows || rows.length === 0) {
           return new Response(JSON.stringify({ error: 'Incorrect email or password.' }), {
             status: 401,
-            headers: { 'Content-Type': 'application/json' }
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
           });
         }
 
@@ -188,7 +240,7 @@ export default {
         if (!salt || !expectedHash) {
           return new Response(JSON.stringify({ error: 'Invalid password format.' }), {
             status: 500,
-            headers: { 'Content-Type': 'application/json' }
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
           });
         }
 
@@ -196,7 +248,7 @@ export default {
         if (!ctCompare(expectedHash, actualHash)) {
           return new Response(JSON.stringify({ error: 'Incorrect email or password.' }), {
             status: 401,
-            headers: { 'Content-Type': 'application/json' }
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
           });
         }
 
@@ -209,20 +261,14 @@ export default {
         return new Response(
           JSON.stringify({
             token,
-            user: {
-              id: userRow.id,
-              fullName: userRow.full_name,
-              email: userRow.email,
-              plan: userRow.plan,
-              createdAt: userRow.created_at
-            }
+            user: publicUser(userRow)
           }),
-          { headers: { 'Content-Type': 'application/json' } }
+          { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
         );
       } catch (e) {
         return new Response(JSON.stringify({ error: e.message || 'Login failed.' }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
     }
@@ -235,41 +281,19 @@ export default {
       if (!user) {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), {
           status: 401,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
       return new Response(JSON.stringify({ user }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
       });
     }
 
     // ----------------------------------------------------
     // PATCH /api/auth/plan
     // ----------------------------------------------------
-    if (pathname === '/api/auth/plan' && request.method === 'PATCH') {
-      const user = await getSessionUser();
-      if (!user) {
-        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-
-      const body = await readJson(request);
-      const newPlan = body.plan === 'paid' ? 'paid' : 'free';
-
-      try {
-        await sql`UPDATE bg_users SET plan = ${newPlan}, updated_at = NOW() WHERE id = ${user.id}`;
-        user.plan = newPlan;
-        return new Response(JSON.stringify({ user }), {
-          headers: { 'Content-Type': 'application/json' }
-        });
-      } catch (e) {
-        return new Response(JSON.stringify({ error: 'Failed to update plan.' }), {
-          status: 500,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
+    if (pathname === '/api/auth/plan') {
+      return Response.json({ error: 'Pro requires a verified ₱150 payment. Open Account to subscribe.' }, { status: 403 });
     }
 
     // ----------------------------------------------------
@@ -283,7 +307,7 @@ export default {
         } catch {}
       }
       return new Response(JSON.stringify({ ok: true }), {
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
       });
     }
 
@@ -335,12 +359,12 @@ export default {
         }));
 
         return new Response(JSON.stringify(data), {
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       } catch (e) {
         return new Response(JSON.stringify({ error: e.message || 'Failed to fetch prices' }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
     }
@@ -355,7 +379,7 @@ export default {
       if (!storeName || !barcode || !itemName || typeof unitPrice !== 'number') {
         return new Response(JSON.stringify({ error: 'Missing price fields.' }), {
           status: 400,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
 
@@ -371,12 +395,12 @@ export default {
         `;
 
         return new Response(JSON.stringify({ ok: true }), {
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       } catch (e) {
         return new Response(JSON.stringify({ error: e.message || 'Failed to save price.' }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
     }
