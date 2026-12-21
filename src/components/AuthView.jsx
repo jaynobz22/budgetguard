@@ -1,14 +1,15 @@
 import React, { useState } from 'react'
 import authStore from '../lib/authStore'
 
-export default function AuthView({ onSuccess }) {
-  const [mode, setMode] = useState('login') // 'login' | 'register'
+export default function AuthView({ initialMode = 'login', onSuccess }) {
+  const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login')
   const [form, setForm] = useState({ fullName: '', email: '', password: '', plan: 'free' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const { fullName, email, password, plan } = form
     setLoading(true)
     setError('')
     try {
@@ -19,7 +20,6 @@ export default function AuthView({ onSuccess }) {
       }
       const user = authStore.getSessionUser()
       if (onSuccess) onSuccess(user)
-      window.location.hash = '#/dashboard'
     } catch (err) {
       setError(err.message || 'Authentication failed.')
     } finally {
@@ -38,6 +38,7 @@ export default function AuthView({ onSuccess }) {
           <h1 className="text-lg font-bold text-emerald-700 truncate">BudgetGuard</h1>
         </div>
         <button
+          type="button"
           onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
           className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
         >
@@ -115,7 +116,7 @@ export default function AuthView({ onSuccess }) {
             disabled={loading}
             className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
           >
-            {mode === 'login' ? 'Login' : 'Create Account'}
+            {loading ? 'Please wait…' : mode === 'login' ? 'Login' : 'Create Account'}
           </button>
         </form>
       </main>

@@ -106,18 +106,30 @@ export function getSessionUser() {
   return null;
 }
 
-let currentSessionUser = getSessionUser();
+// Starts as null: getSessionUser() reads the cached session from localStorage on demand.
+let currentSessionUser = null;
 
+// Settings belong to the settings bar. This only normalises what is already
+// stored so a sign-in, sign-out or plan change never overwrites them.
 function persistSettings() {
-  const prev = JSON.parse(localStorage.getItem('budgetGuard') || '{}');
+  let prev = {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem('budgetGuard') || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prev = parsed;
+  } catch (_) {
+    prev = {};
+  }
+
+  const taxRate = Number.parseFloat(prev.taxRate);
   const next = {
     ...prev,
-    language: currentSessionUser ? currentSessionUser.fullName : 'taglish',
-    currency: 'PHP',
-    taxEnabled: currentSessionUser ? currentSessionUser.taxEnabled : false,
-    taxRate: currentSessionUser ? parseFloat(currentSessionUser.taxRate) : 0,
-    soundEnabled: true
+    language: typeof prev.language === 'string' ? prev.language : 'taglish',
+    currency: typeof prev.currency === 'string' ? prev.currency : 'PHP',
+    taxEnabled: prev.taxEnabled === true || prev.taxEnabled === 'true',
+    taxRate: Number.isFinite(taxRate) ? taxRate : 0,
+    soundEnabled: prev.soundEnabled !== false
   };
+
   localStorage.setItem('budgetGuard', JSON.stringify(next));
 }
 

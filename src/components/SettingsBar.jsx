@@ -1,19 +1,6 @@
-import { useState, useEffect } from 'react'
-
-// Keys stored inside budgetGuard object
-const SETTINGS_KEYS = ['language', 'currency', 'taxEnabled', 'taxRate']
+import { useState } from 'react'
 
 export default function SettingsBar() {
-  // Load from existing budgetGuard localStorage
-  useEffect(() => {
-    const stored = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
-    SETTINGS_KEYS.forEach((k) => {
-      if (stored[k] !== undefined) {
-        // ensure state reflects stored value; we manage state via onChange below
-      }
-    })
-  }, [])
-
   const getStored = (key) => {
     const s = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
     return s[key]
@@ -21,7 +8,7 @@ export default function SettingsBar() {
 
   const storedLanguage = getStored('language') || 'taglish'
   const storedCurrency = getStored('currency') || 'PHP'
-  const storedTaxEnabled = getStored('taxEnabled') === 'true' || false
+  const storedTaxEnabled = getStored('taxEnabled') === true || getStored('taxEnabled') === 'true'
   const storedTaxRate = parseFloat(getStored('taxRate')) || 0
 
   const [language, setLanguage] = useState(storedLanguage)
@@ -37,8 +24,8 @@ export default function SettingsBar() {
       ...prev,
       language,
       currency,
-      taxEnabled: taxEnabled ? 'true' : 'false',
-      taxRate: taxRate.toString(),
+      taxEnabled,
+      taxRate,
       soundEnabled,
     }
     localStorage.setItem('budgetGuard', JSON.stringify(next))

@@ -11,49 +11,37 @@ import { getActiveStore } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
 
-function App() {
-  const BUDGET_DEFAULT = 3000
+const BUDGET_DEFAULT = 3000
+const WARNING_BUFFER_DEFAULT = 2900
 
-   const [authScreen, setAuthScreen] = useState('landing')
-   const [sessionUser, setSessionUser] = useState(authStore.getSessionUser())
-
-  const user = sessionUser
-  if (!user) {
-    switch (authScreen) {
-      case 'login':
-        return <AuthView initialMode="login" onSuccess={() => { setAuthScreen('landing'); window.location.hash = '#/dashboard' }} />
-      case 'register':
-        return <AuthView initialMode="register" onSuccess={() => { setAuthScreen('landing'); window.location.hash = '#/dashboard' }} />
-      default:
-        return <LandingPage onRegister={() => { setAuthScreen('register'); window.location.hash = '#/register' }} onLogin={() => { setAuthScreen('login'); window.location.hash = '#/login' }} />
-    }
+// Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
+function safeRead(key) {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
   }
-  const WARNING_BUFFER_DEFAULT = 2900
+}
 
-  // State first – everything else depends on it
-  const [budget, setBudget] = useState(() => BUDGET_DEFAULT)
-  const [warningBuffer, setWarningBuffer] = useState(() => WARNING_BUFFER_DEFAULT)
+function App() {
+  // Every hook runs on every render, before any early return.
+  const [authScreen, setAuthScreen] = useState('landing')
+  const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
+
+  const [budget, setBudget] = useState(BUDGET_DEFAULT)
+  const [warningBuffer, setWarningBuffer] = useState(WARNING_BUFFER_DEFAULT)
   const [cart, setCart] = useState([])
   const [pending, setPending] = useState(null)
   const [confirming, setConfirming] = useState(false)
 
-  // Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
-  const safeRead = (key) => {
-    try {
-      const raw = localStorage.getItem(key)
-      if (!raw) return {}
-      const parsed = JSON.parse(raw)
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-    } catch {
-      return {}
-    }
-  }
-
   // Load saved state from localStorage
   useEffect(() => {
     const saved = safeRead('budgetGuard')
-    if (saved.budget !== undefined) setBudget(saved.budget)
-    if (saved.warningBuffer !== undefined) setWarningBuffer(saved.warningBuffer)
+    if (typeof saved.budget === 'number') setBudget(saved.budget)
+    if (typeof saved.warningBuffer === 'number') setWarningBuffer(saved.warningBuffer)
     if (Array.isArray(saved.cart)) setCart(saved.cart)
   }, [])
 
@@ -62,12 +50,31 @@ function App() {
     setSessionUser(authStore.getSessionUser())
   }, [])
 
-  // Persist to localStorage
+  // Persist only while signed in, so a signed-out render cannot wipe saved data
   useEffect(() => {
+    if (!sessionUser) return
     localStorage.setItem('budgetGuard', JSON.stringify({ budget, warningBuffer, cart }))
-  }, [budget, warningBuffer, cart])
+  }, [budget, warningBuffer, cart, sessionUser])
 
-  const runningTotal = cart.reduce((sum, it) => sum + it.subtotal, 0)
+  const user = sessionUser
+
+  if (!user) {
+    switch (authScreen) {
+      case 'login':
+        return <AuthView initialMode="login" onSuccess={() => setSessionUser(authStore.getSessionUser())} />
+      case 'register':
+        return <AuthView initialMode="register" onSuccess={() => setSessionUser(authStore.getSessionUser())} />
+      default:
+        return (
+          <LandingPage
+            onRegister={() => setAuthScreen('register')}
+            onLogin={() => setAuthScreen('login')}
+          />
+        )
+    }
+  }
+
+  const runningTotal = cart.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0)
 
   // Ensure correct precedence: subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
   const taxEnabled = false
@@ -160,7 +167,8 @@ function App() {
           <button
             onClick={async () => {
               await authStore.logoutUser()
-              window.location.hash = ''
+              setSessionUser(null)
+              setAuthScreen('landing')
             }}
             className="px-2 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
           >

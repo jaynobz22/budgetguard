@@ -11,7 +11,7 @@ createRoot(container).render(
       <App />
     </ErrorBoundary>
   </StrictMode>
-)
+);
 
 // Light‑mint error fallback – runs only if #root is still empty after mount
 (() => {
