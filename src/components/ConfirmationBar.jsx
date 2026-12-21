@@ -41,7 +41,7 @@ export default function ConfirmationBar({ pending, onSave, onRetry }) {
         </button>
         <button
           onClick={onRetry}
-          className="flex-1 bg-amber-500 text-white py-2 rounded hover:bg-amber-600 text-sm font-semibold"
+          className="flex-1 bg-amber-700 text-white py-2 rounded hover:bg-amber-800 text-sm font-semibold"
         >
           Retry
         </button>

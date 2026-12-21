@@ -11,8 +11,8 @@ export default function BudgetGuardHeader() {
           <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-extrabold tracking-tight">
-              <span className="text-[#FFFFFF]">Budget</span>
-              <span className="text-[#00B4D8]">Guard</span>
+              <span className="text-ink">Budget</span>
+              <span className="text-accent">Guard</span>
             </span>
             <p className="text-xs text-accent-bright">Check Before You Pay</p>
           </div>

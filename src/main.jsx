@@ -22,30 +22,30 @@ createRoot(container).render(
       rootEl.innerHTML = `
         <div style="
           min-height: 100vh;
-          background: #0B132B;
-          color: #F4F7FB;
+          background: #FFF8F9;
+          color: #1F1D24;
           display: flex;
           align-items: center;
           justify-content: center;
           font-family: system-ui, sans-serif;
         ">
           <div style="
-            background: #1C2541;
-            border: 2px solid #00B4D8;
+            background: #FFFFFF;
+            border: 2px solid #E11D48;
             border-radius: 12px;
             padding: 2rem 3rem;
             max-width: 400px;
             text-align: center;
           ">
-            <h2 style="margin-top:0; color:#00B4D8;">Oops!</h2>
+            <h2 style="margin-top:0; color:#E11D48;">Oops!</h2>
             <p style="margin-bottom:1rem;">Something went wrong while loading the app.</p>
             <button
               onClick={() => window.location.reload()}
               style="
                 margin-top:1rem;
                 padding:0.5rem 1rem;
-                background:#00B4D8;
-                color:#0B132B;
+                background:#E11D48;
+                color:#FFF8F9;
                 border:none;
                 border-radius:6px;
                 cursor:pointer;

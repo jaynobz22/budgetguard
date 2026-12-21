@@ -58,7 +58,7 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
               </button>
               <button
                 onClick={() => onDelete(it.id)}
-                className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-red-500/40 text-red-400 text-xs"
+                className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-edge text-danger text-xs"
               >
                 Delete
               </button>

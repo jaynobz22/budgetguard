@@ -2,8 +2,8 @@
   "name": "BudgetGuard",
   "short_name": "BudgetGuard",
   "description": "Mobile-first grocery budget tracker",
-  "theme_color": "#0B132B",
-  "background_color": "#0B132B",
+  "theme_color": "#FFF8F9",
+  "background_color": "#FFF8F9",
   "display": "standalone",
   "start_url": "/",
   "icons": [

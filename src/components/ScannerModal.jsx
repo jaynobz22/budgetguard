@@ -86,7 +86,7 @@ export default function ScannerModal({ isOpen, onScan, onClose }) {
         <div id={READER_ID} className="w-full min-h-[180px] rounded-lg bg-app overflow-hidden" />
 
         {status === 'error' && (
-          <p className="text-center text-sm text-red-400 mt-3">{error}</p>
+          <p className="text-center text-sm text-danger mt-3">{error}</p>
         )}
 
         {status !== 'active' && (

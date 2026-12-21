@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetguard-v4';
+const CACHE_NAME = 'budgetguard-v5';
 const appShell = [
   '/',
   '/index.html',

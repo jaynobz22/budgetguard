@@ -284,7 +284,7 @@ function App() {
             />
             <button
               onClick={clearCart}
-              className="w-full bg-red-500/15 text-red-300 py-2 rounded hover:bg-red-500/25 text-sm font-medium"
+              className="w-full bg-inset border border-edge text-danger py-2 rounded hover:bg-panel text-sm font-medium"
             >
               Clear Cart
             </button>
@@ -305,7 +305,7 @@ function App() {
           <div className="text-right">
             <div className="text-xs text-soft font-medium">Remaining Budget:</div>
             <div className="text-lg font-bold tabular-nums">
-              {!hasBudget ? <span className="text-soft">Not set</span> : runningTotal >= budget ? <span className="text-red-400">₱0.00</span> : <span className="text-accent-bright">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
+              {!hasBudget ? <span className="text-soft">Not set</span> : runningTotal >= budget ? <span className="text-danger">₱0.00</span> : <span className="text-ink">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
             </div>
           </div>
         </div>

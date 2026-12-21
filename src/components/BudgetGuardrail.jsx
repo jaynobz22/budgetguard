@@ -82,7 +82,7 @@ export default function BudgetGuardrail({
         <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-soft">
           <span className="min-w-0">
             Running Total{' '}
-            <span className={`${hasBudget && runningTotal >= budget ? 'text-red-400' : hasBudget && warningBuffer > 0 && runningTotal >= warningBuffer ? 'text-amber-400' : 'text-accent-bright'} font-bold`}>
+            <span className={`${hasBudget && runningTotal >= budget ? 'text-danger' : hasBudget && warningBuffer > 0 && runningTotal >= warningBuffer ? 'text-amber-700' : 'text-ink'} font-bold`}>
               {symbol}{runningTotal.toFixed(2)}
             </span>
           </span>

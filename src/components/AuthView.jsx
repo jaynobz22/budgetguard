@@ -54,7 +54,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
               ←
             </button>
           )}
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#48CAE4" strokeWidth="2" className="shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#BE123C" strokeWidth="2" className="shrink-0">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="M9 12l2 2 4-4" />
           </svg>
@@ -73,7 +73,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         <h2 className="text-2xl font-bold text-accent-bright mb-4">
           {mode === 'login' ? 'Mag‑login' : 'Mag‑register'}
         </h2>
-        {error && <p className="text-sm text-red-400 mb-2">{error}</p>}
+        {error && <p className="text-sm text-danger mb-2">{error}</p>}
 
         <form onSubmit={handleSubmit} className="space-y-3 min-w-0">
           {mode === 'register' && (
