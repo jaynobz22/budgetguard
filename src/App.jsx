@@ -15,6 +15,7 @@ import SettingsBar from './components/SettingsBar'
 import ResellerPanel from './components/ResellerPanel'
 import PurchaseHistory, { SavePurchase } from './components/PurchaseHistory'
 import { DEFAULT_RESELLER } from './lib/reseller.mjs'
+import { canUse } from '../payments/rules.mjs'
 import { getActiveStore, STORE_CHANGED_EVENT } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
@@ -49,6 +50,7 @@ function App() {
   const [cart, setCart] = useState([])
   const [reseller, setReseller] = useState(() => ({ ...DEFAULT_RESELLER }))
   const [pending, setPending] = useState(null)
+  const [requestedPlan, setRequestedPlan] = useState(null)
   const [confirming, setConfirming] = useState(false)
 
   // Load saved state from localStorage
@@ -101,6 +103,14 @@ function App() {
         )
     }
   }
+
+  // A locked feature sends the shopper to Plans with the payment pop-up for that plan.
+  const upgrade = plan => { setRequestedPlan(plan); setAccountSubTab('profile'); setActiveTab('account') }
+  const canVoice = canUse(user.plan, 'voice')
+  const canHistory = canUse(user.plan, 'history')
+  const canResell = canUse(user.plan, 'reseller')
+  // Reseller estimates stay off for anyone without Premium, even if it was on before the plan ended.
+  const resellerSettings = canResell ? reseller : { ...reseller, enabled: false }
 
   const runningTotal = cart.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0)
 
@@ -180,7 +190,7 @@ function App() {
           <h2 className="bg-panel-title">Account</h2>
           <div className="bg-subtabs bg-subtabs-5 mb-4" role="tablist" aria-label="Account sections">
             {[
-              ['profile', 'Pro & Plan'],
+              ['profile', 'Plans'],
               ['history', 'History'],
               ['settings', 'Settings'],
               ['help', 'Guide & FAQ'],
@@ -206,8 +216,8 @@ function App() {
                   <div className="text-sm font-semibold text-ink truncate">{user.fullName}</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-                    {user.plan === 'paid' ? 'PAID · PRO' : 'FREE'}
+                  <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${canVoice ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
+                    {user.plan === 'premium' ? 'PREMIUM' : user.plan === 'pro' ? 'PRO' : 'FREE'}
                   </span>
                   <button
                     type="button"
@@ -222,11 +232,11 @@ function App() {
                   </button>
                 </div>
               </div>
-              <SubscriptionPanel user={user} onUser={setSessionUser} />
+              <SubscriptionPanel user={user} onUser={setSessionUser} requestedPlan={requestedPlan} onRequestHandled={() => setRequestedPlan(null)} />
             </>
           )}
 
-          {accountSubTab === 'history' && <PurchaseHistory isPro={user.plan === 'paid'} onUpgrade={() => setAccountSubTab('profile')} />}
+          {accountSubTab === 'history' && <PurchaseHistory isPro={canHistory} onUpgrade={() => upgrade('pro')} />}
           {accountSubTab === 'settings' && <SettingsBar />}
           {accountSubTab === 'help' && <HelpSubTabs />}
           {accountSubTab === 'legal' && <LegalSubTabs />}
@@ -244,12 +254,12 @@ function App() {
         activeStore={activeStore}
       />
 
-      <ResellerPanel settings={reseller} onChange={setReseller} cart={cart} />
+      <ResellerPanel settings={resellerSettings} onChange={setReseller} cart={cart} locked={!canResell} onUpgrade={() => upgrade('premium')} />
 
       <div className="container mx-auto px-4 py-6">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
-            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} plan={user?.plan || 'free'} proUntil={user?.proUntil} onUpgrade={() => { setAccountSubTab('profile'); setActiveTab('account') }} />
+            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />
             <ManualAdd onAdd={addItem} />
           </div>
 
@@ -257,7 +267,7 @@ function App() {
             <ConfirmationBar pending={pending} onSave={() => setConfirming(false)} onRetry={() => setPending(null)} />
             <CartList
               cart={cart}
-              reseller={reseller}
+              reseller={resellerSettings}
               onDelete={deleteItem}
               onIncrement={incrementQty}
               onDecrement={decrementQty}
@@ -266,10 +276,10 @@ function App() {
             <SavePurchase
               cart={cart}
               total={runningTotal}
-              isPro={user.plan === 'paid'}
+              isPro={canHistory}
               defaultStore={activeStore}
               onSaved={() => setCart([])}
-              onUpgrade={() => { setAccountSubTab('profile'); setActiveTab('account') }}
+              onUpgrade={() => upgrade('pro')}
               onViewHistory={() => { setAccountSubTab('history'); setActiveTab('account') }}
             />
             <button

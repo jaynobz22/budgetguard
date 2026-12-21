@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
-import { isProActive } from '../../payments/rules.mjs'
 import { parseSpeechBatch } from '../utils/parseSpeech'
 import { playDetectBeep } from '../utils/feedbackSound'
 
-export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil, onUpgrade }) {
+export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgrade }) {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [orderMode, setOrderMode] = useState('qtyPrice') // 'qtyPrice' | 'priceQty'
@@ -53,7 +52,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
 
   const startListening = () => {
     if (wantedRef.current) return
-    if (plan !== 'paid' || !isProActive(proUntil)) { setShowUpgrade(true); return }
+    if (!allowed) { setShowUpgrade(true); return }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!Recognition) { setError('Voice recognition is not supported in this browser. Use Manual Add.'); return }
     wantedRef.current = true
@@ -114,13 +113,13 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
 
   const upgradeCard = (
     <div className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0 mt-2">
-      <h3 className="text-xs font-semibold text-accent-bright mb-1.5">Upgrade to Pro (Paid)</h3>
-      <p className="text-xs text-soft mb-3">Hindi pa available ang Voice-to-Cart sa free plan. Isa ito sa paid version.</p>
+      <h3 className="text-xs font-semibold text-accent-bright mb-1.5">Voice needs Pro or Premium</h3>
+      <p className="text-xs text-soft mb-3">Voice recording of item, price and quantity is not in the Free plan. It is included in Pro and Premium.</p>
       <button
         onClick={() => { onUpgrade?.(); closeUpgrade() }}
         className="w-full bg-accent text-on-accent py-2 rounded-lg text-xs font-semibold min-h-[40px]"
       >
-        Subscribe · ₱150/month
+        Get Pro · ₱150/month
       </button>
       <button onClick={closeUpgrade} className="mt-2 text-xs text-accent-bright underline">Close</button>
     </div>

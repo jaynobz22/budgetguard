@@ -59,9 +59,9 @@ export function SavePurchase({ cart, total, isPro, defaultStore, onSaved, onUpgr
   return (
     <section className="bg-history bg-save-purchase" aria-label="Save purchase">
       {!open && <button type="button" className="bg-primary-button" onClick={isPro ? start : onUpgrade} disabled={isPro && cart.length === 0}>
-        {isPro ? 'Save Purchase' : 'Save Purchase · Pro ₱150/month'}
+        {isPro ? 'Save Purchase' : 'Save Purchase · Pro or Premium'}
       </button>}
-      {!open && !isPro && <p className="text-soft">Purchase History is a Pro feature: save what you bought and see your spending per month and per year.</p>}
+      {!open && !isPro && <p className="text-soft">Purchase History comes with Pro and Premium: save what you bought and see your spending per month and per year.</p>}
       {!open && isPro && cart.length === 0 && !notice && <p className="text-soft">After paying at the store, save your cart here to keep a record of what you spent.</p>}
       {notice && <><p role="status">{notice}</p><button type="button" className="bg-secondary-button" onClick={onViewHistory}>View History</button></>}
       {open && <form onSubmit={submit} className="bg-shopping-panel">
@@ -103,8 +103,8 @@ export default function PurchaseHistory({ isPro, onUpgrade }) {
   if (!isPro) return (
     <section className="bg-shopping-panel bg-history" aria-label="Purchase history">
       <h2>Purchase History</h2>
-      <p>Save each shopping trip and see how much you spent per month and per year. This is a Pro feature (₱150/month).</p>
-      <button type="button" className="bg-primary-button" onClick={onUpgrade}>Subscribe · ₱150/month</button>
+      <p>Save each shopping trip and see how much you spent per month and per year. It comes with Pro (₱150/month) and Premium (₱1,500/year).</p>
+      <button type="button" className="bg-primary-button" onClick={onUpgrade}>Get Pro · ₱150/month</button>
     </section>
   )
 

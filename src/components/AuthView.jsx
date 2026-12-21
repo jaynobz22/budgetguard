@@ -113,7 +113,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                   {passwordToggle}
                 </div>
               </div>
-              <p className="text-sm text-soft">Start with Free. Subscribe to Pro for ₱150/month from Account after registration.</p>
+              <p className="text-sm text-soft">Start with Free. You can get Pro (₱150/month) or Premium (₱1,500/year) from Account after registration.</p>
             </>
           )}
 

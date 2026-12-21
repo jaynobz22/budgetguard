@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { validRate, resaleSummary, resaleItem } from '../lib/reseller.mjs'
 const peso = n => `₱${n.toFixed(2)}`
 
-export default function ResellerPanel({ settings, onChange, cart }) {
+export default function ResellerPanel({ settings, onChange, cart, locked = false, onUpgrade }) {
   const [cash, setCash] = useState(String(settings.cashMarkup))
   const [credit, setCredit] = useState(String(settings.creditExtra))
   const valid = validRate(cash) && validRate(credit)
@@ -14,8 +14,10 @@ export default function ResellerPanel({ settings, onChange, cart }) {
   }
   return <section className="reseller-panel" aria-label="Reseller mode">
     <div className="reseller-heading">
-      <div><h2>Sari-Sari / Reseller Mode</h2><p>Optional selling-price estimates for your store.</p></div>
-      <button type="button" role="switch" aria-label="Sari-Sari / Reseller Mode" aria-checked={settings.enabled} onClick={() => onChange(prev => ({...prev, enabled: !prev.enabled}))} className="reseller-switch">{settings.enabled ? 'ON' : 'OFF'}</button>
+      <div><h2>Sari-Sari / Reseller Mode</h2><p>{locked ? 'Selling prices and profit for your store. Included in Premium (₱1,500/year).' : 'Optional selling-price estimates for your store.'}</p></div>
+      {locked
+        ? <button type="button" onClick={onUpgrade} className="reseller-switch reseller-locked">Get Premium</button>
+        : <button type="button" role="switch" aria-label="Sari-Sari / Reseller Mode" aria-checked={settings.enabled} onClick={() => onChange(prev => ({...prev, enabled: !prev.enabled}))} className="reseller-switch">{settings.enabled ? 'ON' : 'OFF'}</button>}
     </div>
     {settings.enabled && <>
       <div className="reseller-rates">

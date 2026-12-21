@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { publicUser, paymentInput, PRO_PRICE } from './payments/rules.mjs';
+import { publicUser, paymentInput, canUse, PLANS } from './payments/rules.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 
 function hex(buffer) {
@@ -77,7 +77,7 @@ export default {
       if (!token) return null;
       try {
         const rows = await sql`
-          SELECT u.id, u.full_name, u.email, u.plan, u.pro_until, u.created_at
+          SELECT u.*
           FROM bg_sessions s
           JOIN bg_users u ON u.id = s.user_id
           WHERE s.token = ${token} AND s.expires_at > NOW()
@@ -105,13 +105,14 @@ export default {
           if (!env.PAYMENT_ADMIN_KEY || env.PAYMENT_ADMIN_KEY.length < 32) return json({ error: 'Payments are not open yet. Contact jdabblogger@gmail.com before sending money.' }, 503);
         }
         if (pathname === '/api/subscription' && request.method === 'GET') {
-          const payments = await sql`SELECT id, reference, paid_on, amount, status, review_note, pro_until, created_at FROM bg_payments WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 30`;
-          return json({ user, payments, price: PRO_PRICE });
+          const rows = await sql`SELECT * FROM bg_payments WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 30`;
+          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'pro', reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
+          return json({ user, payments, plans: PLANS });
         }
         if (pathname === '/api/subscription' && request.method === 'POST') {
           let input;
           try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }
-          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${PRO_PRICE}) ON CONFLICT DO NOTHING RETURNING id, reference, status`;
+          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.plan}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, amount`;
           if (!rows.length) return json({ error: 'A request is already pending or this reference was already submitted. Check your payment history or contact support.' }, 409);
           return json({ payment: rows[0] }, 201);
         }
@@ -125,16 +126,21 @@ export default {
           if (!body || !['approved','rejected'].includes(body.status) || body.verified !== true) return json({ error: 'Confirm that you checked the actual bank transaction first.' }, 400);
           const note = typeof body.note === 'string' ? body.note.trim().slice(0,300) : '';
           if (body.status === 'rejected' && !note) return json({ error: 'Please explain why this request is rejected.' }, 400);
-          // Lock the user then the payment; one atomic statement grants one month only once.
+          // Lock the user then the payment; one atomic statement grants the paid period only once.
+          // Pro adds one month after any current Pro or Premium access; Premium adds one year.
           const rows = body.status === 'approved' ? await sql`
             WITH locked_user AS MATERIALIZED (
-              SELECT u.id, u.pro_until FROM bg_users u JOIN bg_payments p ON p.user_id = u.id WHERE p.id = ${match[1]} FOR UPDATE OF u
+              SELECT u.id, u.pro_until, u.premium_until FROM bg_users u JOIN bg_payments p ON p.user_id = u.id WHERE p.id = ${match[1]} FOR UPDATE OF u
             ), verified AS (
               UPDATE bg_payments p SET status = 'approved', review_note = ${note},
-                pro_until = GREATEST(NOW(), lu.pro_until) + INTERVAL '1 month', updated_at = NOW()
+                pro_until = CASE WHEN p.plan = 'premium' THEN GREATEST(NOW(), lu.premium_until) + INTERVAL '1 year'
+                  ELSE GREATEST(NOW(), lu.pro_until, lu.premium_until) + INTERVAL '1 month' END, updated_at = NOW()
               FROM locked_user lu WHERE p.id = ${match[1]} AND p.user_id = lu.id AND p.status = 'pending' RETURNING p.*
             ), granted AS (
-              UPDATE bg_users u SET pro_until = v.pro_until, plan = 'paid', updated_at = NOW()
+              UPDATE bg_users u SET
+                premium_until = CASE WHEN v.plan = 'premium' THEN v.pro_until ELSE u.premium_until END,
+                pro_until = CASE WHEN v.plan = 'premium' THEN u.pro_until ELSE v.pro_until END,
+                plan = 'paid', updated_at = NOW()
               FROM verified v WHERE u.id = v.user_id RETURNING u.id
             ) SELECT v.* FROM verified v JOIN granted g ON g.id = v.user_id
           ` : await sql`UPDATE bg_payments SET status = 'rejected', review_note = ${note}, updated_at = NOW() WHERE id = ${match[1]} AND status = 'pending' RETURNING *`;
@@ -154,8 +160,8 @@ export default {
       try {
         const user = await getSessionUser();
         if (!user) return json({ error: 'Please log in again.' }, 401);
-        // Pro only. Saved records are kept and become readable again after renewal.
-        if (user.plan !== 'paid') return json({ error: 'Purchase History is a Pro feature. Subscribe or renew in Account > Pro & Plan.' }, 403);
+        // Pro and Premium only. Saved records are kept and become readable again after renewal.
+        if (!canUse(user.plan, 'history')) return json({ error: 'Purchase History needs Pro or Premium. Subscribe or renew in Account > Plans.' }, 403);
         if (pathname === '/api/purchases' && request.method === 'GET') {
           let period;
           try { period = periodInput(url.searchParams.get('year'), url.searchParams.get('month')); } catch (e) { return json({ error: e.message }, 400); }
@@ -226,7 +232,7 @@ export default {
         const inserted = await sql`
           INSERT INTO bg_users (full_name, email, password_hash, plan)
           VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan})
-          RETURNING id, full_name, email, plan, pro_until, created_at
+          RETURNING *
         `;
         const newUser = inserted[0];
 
@@ -268,7 +274,7 @@ export default {
 
       try {
         const rows = await sql`
-          SELECT id, full_name, email, password_hash, plan, pro_until, created_at
+          SELECT *
           FROM bg_users
           WHERE email = ${cleanEmail}
           LIMIT 1
@@ -339,7 +345,7 @@ export default {
     // PATCH /api/auth/plan
     // ----------------------------------------------------
     if (pathname === '/api/auth/plan') {
-      return Response.json({ error: 'Pro requires a verified ₱150 payment. Open Account to subscribe.' }, { status: 403 });
+      return Response.json({ error: 'Paid plans require a verified payment. Open Account to subscribe.' }, { status: 403 });
     }
 
     // ----------------------------------------------------

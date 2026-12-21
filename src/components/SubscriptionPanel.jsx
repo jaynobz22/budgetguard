@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { HelpLink } from './HelpPages'
+import { PLANS } from '../../payments/rules.mjs'
 
 async function api(path, {key, ...options} = {}) {
   const token = key || localStorage.getItem('budgetGuard_token') || ''
@@ -9,48 +10,106 @@ async function api(path, {key, ...options} = {}) {
   return data
 }
 function date(value) { return value ? new Date(value).toLocaleString('en-PH', {timeZone:'Asia/Manila', dateStyle:'medium', timeStyle:'short'}) : '—' }
-export default function SubscriptionPanel({user, onUser}) {
+const PESO = n => `₱${Number(n).toLocaleString('en-PH')}`
+const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10)
+const PLAN_CARDS = [
+  { id: 'free', label: 'Free', price: '₱0', period: '', features: ['Scan barcodes to look up saved prices', 'Type the item, price and quantity yourself', 'Running total and budget guard'] },
+  { id: 'pro', label: 'Pro', price: '₱150', period: '/ month', features: ['Everything in Free', 'Voice recording of item, price and quantity', 'Record of purchases and total expenses, for accounting'] },
+  { id: 'premium', label: 'Premium', price: '₱1,500', period: '/ year', features: ['Everything in Free and Pro', 'Selling prices for your store: 20% markup when sold, plus 5% when on credit', 'All future features and updates'] },
+]
+const RANK = { free: 0, pro: 1, premium: 2 }
+
+// Pop-up shown when the shopper pays: the QR to scan or download, then the reference form.
+function PayDialog({ plan, busy, error, onClose, onSubmit }) {
+  const [reference, setReference] = useState('')
+  const [paidOn, setPaidOn] = useState(today())
+  const card = PLAN_CARDS.find(c => c.id === plan)
+  const amount = PLANS[plan].price
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previous }
+  }, [onClose])
+  return <div className="bg-pay-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="bg-pay-dialog bg-payment" role="dialog" aria-modal="true" aria-labelledby="bg-pay-title">
+      <button type="button" className="bg-pay-close" onClick={onClose} aria-label="Close payment">×</button>
+      <h2 id="bg-pay-title">Pay for {card.label}</h2>
+      <p className="bg-payment-price">{PESO(amount)} <span>{card.period}</span></p>
+      <img src="/gotyme-payment.jpeg" width="458" height="437" alt="BudgetGuard GoTyme InstaPay payment QR" className="bg-payment-qr" />
+      <a href="/gotyme-payment.jpeg" download="BudgetGuard-payment-QR.jpeg" className="bg-primary-button bg-qr-download">Download QR</a>
+      <ol className="bg-pay-steps">
+        <li>Scan this QR with GCash, Maya or your bank app. Or tap Download QR, then upload the saved image in your app’s “Scan QR” screen.</li>
+        <li>Check the recipient your app shows, then send exactly {PESO(amount)}.</li>
+        <li>Type the reference number of your payment below and submit.</li>
+      </ol>
+      <form onSubmit={e => { e.preventDefault(); onSubmit({ plan, reference, paidOn }) }}>
+        <label className="bg-field">Payment reference number<input value={reference} onChange={e=>setReference(e.target.value)} minLength={6} maxLength={80} required autoComplete="off" /></label>
+        <label className="bg-field">Payment date<input type="date" value={paidOn} onChange={e=>setPaidOn(e.target.value)} max={today()} required /></label>
+        {error && <p role="alert">{error}</p>}
+        <button className="bg-primary-button" disabled={busy} type="submit">{busy ? 'Submitting…' : `I have paid ${PESO(amount)}`}</button>
+      </form>
+      <p className="text-soft">{card.label} starts after the owner confirms your payment in the bank record. Never share a PIN, OTP or password. Questions: jdabblogger@gmail.com.</p>
+    </div>
+  </div>
+}
+
+export default function SubscriptionPanel({user, onUser, requestedPlan, onRequestHandled}) {
   const [payments, setPayments] = useState([])
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [payError, setPayError] = useState('')
   const [notice, setNotice] = useState('')
-  const [reference, setReference] = useState('')
-  const [paidOn, setPaidOn] = useState(new Date(Date.now()+8*3600000).toISOString().slice(0,10))
+  const [payPlan, setPayPlan] = useState(null)
   async function load() {
     setBusy(true); setError('')
-    try { const data = await api('/api/subscription'); setPayments(data.payments); onUser(data.user); setReady(true) }
-    catch(e) { setError(e.message); setReady(false) }
+    try { const data = await api('/api/subscription'); setPayments(data.payments); onUser(data.user); setReady(true); return data }
+    catch(e) { setError(e.message); setReady(false); return null }
     finally { setBusy(false) }
   }
   useEffect(() => { load() }, [])
-  async function submit(e) {
-    e.preventDefault(); setBusy(true); setError(''); setNotice('')
+  const pending = payments.find(p => p.status === 'pending')
+  const plan = RANK[user.plan] === undefined ? 'free' : user.plan
+  // A locked feature elsewhere in the app asked for a plan: open its payment pop-up once payments are ready.
+  useEffect(() => {
+    if (!requestedPlan || !ready) return
+    if (!pending && RANK[requestedPlan] >= RANK[plan] && requestedPlan !== 'free') { setPayError(''); setPayPlan(requestedPlan) }
+    onRequestHandled?.()
+  }, [requestedPlan, ready])
+  async function submit(input) {
+    setBusy(true); setPayError(''); setNotice('')
     try {
-      await api('/api/subscription', {method:'POST', body:JSON.stringify({reference, paidOn})})
-      setNotice('Payment submitted for review. Pro activates only after bank verification.'); setReference(''); await load()
-    } catch(e) { setError(e.message) } finally { setBusy(false) }
+      await api('/api/subscription', {method:'POST', body:JSON.stringify(input)})
+      setPayPlan(null)
+      setNotice(`Payment submitted. ${PLANS[input.plan].label} starts after the owner confirms it.`)
+      await load()
+    } catch(e) { setPayError(e.message) } finally { setBusy(false) }
   }
-  const pending = payments.some(p => p.status === 'pending')
-  return <section className="bg-shopping-panel bg-payment" aria-label="Pro subscription">
-    <p className="bg-payment-kicker">SHOP WITH CONFIDENCE</p><h2>BudgetGuard Pro</h2><p className="bg-payment-price">₱150 <span>/ month</span></p>
-    <p>All Free features plus Purchase History (monthly and yearly spending) and hands-free Voice-to-Cart. Pay manually each month. No automatic deductions.</p>
-    {user.plan === 'paid' && <p className="bg-payment-status">Pro active until {date(user.proUntil)}.</p>}
-    <button className="bg-secondary-button" onClick={load} disabled={busy}>{busy ? 'Checking payment status…' : 'Refresh payment status'}</button>
+  return <section className="bg-shopping-panel bg-payment" aria-label="Plans">
+    <p className="bg-payment-kicker">SHOP WITH CONFIDENCE</p><h2>Plans</h2>
+    {plan !== 'free' && <p className="bg-payment-status">{PLANS[plan].label} active until {date(user.planUntil)}.</p>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {ready && !pending && <>
-      <ol className="bg-pay-steps"><li>Scan this QR with your banking or e-wallet app, or save the image and import it if your app supports that.</li><li>Check the recipient shown by your bank. Send exactly ₱150; check any transfer fees before confirming.</li><li>Enter the successful transaction reference and date below. Keep your receipt until review is complete.</li></ol>
-      <img src="/gotyme-payment.jpeg" width="458" height="437" alt="BudgetGuard GoTyme InstaPay payment QR" className="bg-payment-qr" loading="lazy" />
-      <a href="/gotyme-payment.jpeg" target="_blank" rel="noreferrer" className="bg-qr-link">Open QR image to save</a>
-      <p className="text-soft">This QR does not verify payment or set the amount for you. Never share a PIN, OTP or password. Contact jdabblogger@gmail.com if the recipient looks wrong.</p>
-      <form onSubmit={submit}><label className="bg-field">Payment reference<input value={reference} onChange={e=>setReference(e.target.value)} minLength={6} maxLength={80} required autoComplete="off" /></label>
-      <label className="bg-field">Payment date<input type="date" value={paidOn} onChange={e=>setPaidOn(e.target.value)} max={new Date(Date.now()+8*3600000).toISOString().slice(0,10)} required /></label>
-      <p>Submitting is not proof of payment. The owner checks the actual bank transaction before granting one calendar month. Early renewals extend your current expiry.</p>
-      <button className="bg-primary-button" disabled={busy} type="submit">Submit payment for review</button></form>
-    </>}
-    {pending && <p className="bg-payment-status">Your payment is awaiting verification. Do not send another payment for this request.</p>}
-    <h3>Payment history</h3>{payments.length === 0 ? <p>No payment requests yet.</p> : <ul className="bg-payment-history">{payments.map(p=><li key={p.id}><strong>{p.status.toUpperCase()} · ₱{Number(p.amount).toFixed(2)}</strong><p>Reference: {p.reference}</p><p>Submitted: {date(p.created_at)}</p>{p.pro_until && <p>Access until: {date(p.pro_until)}</p>}{p.review_note && <p>Review note: {p.review_note}</p>}</li>)}</ul>}
+    {pending && <p className="bg-payment-status">Your {PESO(pending.amount)} payment for {PLANS[pending.plan]?.label || 'Pro'} is waiting for confirmation. Do not send another payment.</p>}
+    <ul className="bg-plan-list">{PLAN_CARDS.map(card => {
+      const current = card.id === plan
+      const included = RANK[card.id] < RANK[plan]
+      return <li key={card.id} className="bg-plan-card" data-current={current} aria-label={`${card.label} plan`}>
+        <div className="bg-plan-head"><h3>{card.label}</h3><p className="bg-plan-price">{card.price} <span>{card.period}</span></p></div>
+        <ul>{card.features.map(f => <li key={f}>{f}</li>)}</ul>
+        {current && <p className="bg-plan-current">Your current plan</p>}
+        {included && card.id !== 'free' && <p className="bg-plan-current">Included in your plan</p>}
+        {card.id !== 'free' && !included && <button type="button" className="bg-primary-button" disabled={!ready || busy || !!pending} onClick={() => { setPayError(''); setNotice(''); setPayPlan(card.id) }}>
+          {current ? `Renew ${card.label} · ${card.price}` : `Get ${card.label} · ${card.price}`}
+        </button>}
+      </li>
+    })}</ul>
+    <p className="text-soft">You pay by yourself each time; nothing is deducted automatically. Pro adds one month and Premium adds one year; paying early extends your current end date. Premium starts when confirmed; unused Pro days are not added to it.</p>
+    <button className="bg-secondary-button" onClick={load} disabled={busy}>{busy ? 'Checking payment status…' : 'Refresh payment status'}</button>
+    <h3>Payment history</h3>{payments.length === 0 ? <p>No payment requests yet.</p> : <ul className="bg-payment-history">{payments.map(p=><li key={p.id}><strong>{p.status.toUpperCase()} · {PLANS[p.plan]?.label || 'Pro'} · ₱{Number(p.amount).toFixed(2)}</strong><p>Reference: {p.reference}</p><p>Submitted: {date(p.created_at)}</p>{p.pro_until && <p>Access until: {date(p.pro_until)}</p>}{p.review_note && <p>Review note: {p.review_note}</p>}</li>)}</ul>}
     <p><HelpLink to="/refunds">Payments & Refunds</HelpLink> · <HelpLink to="/privacy">Privacy Policy</HelpLink></p>
+    {payPlan && <PayDialog plan={payPlan} busy={busy} error={payError} onClose={() => setPayPlan(null)} onSubmit={submit} />}
   </section>
 }
 export function PaymentAdmin() {
@@ -69,7 +128,7 @@ export function PaymentAdmin() {
   }
   async function review(status) {
     if (!verified || busy || !selected) return
-    if (!window.confirm(`${status === 'approved' ? 'Approve this verified ₱150 payment and grant one calendar month of Pro' : 'Reject this payment request'}?`)) return
+    if (!window.confirm(`${status === 'approved' ? `Approve this verified ₱${Number(selected.amount).toFixed(2)} payment and grant ${selected.plan === 'premium' ? 'one year of Premium' : 'one calendar month of Pro'}` : 'Reject this payment request'}?`)) return
     setBusy(true); setError('')
     try { await api(`/api/admin/payments/${selected.id}`, {key,method:'PATCH',body:JSON.stringify({status,note,verified})}); setSelected(null); setVerified(false); setNote(''); await load() }
     catch(e) {setError(e.message)} finally {setBusy(false)}
@@ -78,10 +137,10 @@ export function PaymentAdmin() {
     <form onSubmit={load}><label className="bg-field">Payment admin key<input type="password" value={key} onChange={e=>{setKey(e.target.value);setLoaded(false);setPayments([]);setSelected(null)}} required minLength={32} autoComplete="off" /></label><button disabled={busy} className="bg-primary-button">{busy?'Loading…':'Load payment requests'}</button></form>
     <p>The key is kept only in this page’s memory. Close the page after reviewing; do not share it with customers.</p>{loaded && <button className="bg-secondary-button" onClick={()=>{setKey('');setPayments([]);setLoaded(false);setSelected(null)}}>Lock review page</button>}
     {error && <p role="alert">{error}</p>}
-    {selected && <section className="bg-help-section" aria-label="Review selected payment"><h2>Review {selected.reference}</h2><p>{selected.email} · ₱150 · Payment date {String(selected.paid_on).slice(0,10)}</p>
+    {selected && <section className="bg-help-section" aria-label="Review selected payment"><h2>Review {selected.reference}</h2><p>{selected.email} · {PLANS[selected.plan]?.label || 'Pro'} · ₱{Number(selected.amount).toFixed(2)} · Payment date {String(selected.paid_on).slice(0,10)}</p>
     <label className="bg-verify"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)} /> I checked the bank record, amount, date and reference; this is not an already-used payment.</label>
     <label className="bg-field">Review note<input maxLength={300} value={note} onChange={e=>setNote(e.target.value)} placeholder="Required for rejection" /></label>
-    <button disabled={!verified||busy} className="bg-primary-button" onClick={()=>review('approved')}>Approve ₱150 payment</button><button disabled={!verified||busy||!note.trim()} className="bg-secondary-button" onClick={()=>review('rejected')}>Reject payment</button><button className="bg-secondary-button" onClick={()=>setSelected(null)}>Cancel review</button></section>}
-    {loaded && <><h2>Recent requests (up to 100)</h2><p>Pending requests appear first. Refresh to see new submissions; no email notifications are configured.</p>{payments.length===0&&<p>No payment requests yet.</p>}<ul className="bg-payment-history">{payments.map(p=><li key={p.id}><strong>{p.status.toUpperCase()} · ₱{Number(p.amount).toFixed(2)}</strong><p>{p.full_name} · {p.email}</p><p>Reference: {p.reference}</p><p>Payment date: {String(p.paid_on).slice(0,10)}</p>{p.pro_until&&<p>Access until: {date(p.pro_until)}</p>}{p.status==='pending'&&<button disabled={busy} className="bg-secondary-button" onClick={()=>{setSelected(p);setVerified(false);setNote('')}}>Review {p.reference}</button>}</li>)}</ul></>}
+    <button disabled={!verified||busy} className="bg-primary-button" onClick={()=>review('approved')}>Approve ₱{Number(selected.amount).toFixed(2)} {PLANS[selected.plan]?.label || 'Pro'} payment</button><button disabled={!verified||busy||!note.trim()} className="bg-secondary-button" onClick={()=>review('rejected')}>Reject payment</button><button className="bg-secondary-button" onClick={()=>setSelected(null)}>Cancel review</button></section>}
+    {loaded && <><h2>Recent requests (up to 100)</h2><p>Pending requests appear first. Refresh to see new submissions; no email notifications are configured.</p>{payments.length===0&&<p>No payment requests yet.</p>}<ul className="bg-payment-history">{payments.map(p=><li key={p.id}><strong>{p.status.toUpperCase()} · {PLANS[p.plan]?.label || 'Pro'} · ₱{Number(p.amount).toFixed(2)}</strong><p>{p.full_name} · {p.email}</p><p>Reference: {p.reference}</p><p>Payment date: {String(p.paid_on).slice(0,10)}</p>{p.pro_until&&<p>Access until: {date(p.pro_until)}</p>}{p.status==='pending'&&<button disabled={busy} className="bg-secondary-button" onClick={()=>{setSelected(p);setVerified(false);setNote('')}}>Review {p.reference}</button>}</li>)}</ul></>}
   </div>
 }
