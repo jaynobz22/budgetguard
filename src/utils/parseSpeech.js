@@ -63,8 +63,8 @@ export function parseSpeech(input, orderMode = 'qtyPrice') {
     const re = new RegExp(`\\b${kw}\\b`, 'g');
     if (re.test(converted)) {
       let replacement;
-      if (/^kilo(s)?$/.test(kw)) replacement = 'kg';
-      else if (/^pound(s)?$/.test(kw)) replacement = 'lb';
+      if (/^(kilos?|kg)$/.test(kw)) replacement = 'kg';
+      else if (/^(pounds?|lbs?)$/.test(kw)) replacement = 'lb';
       else replacement = 'pcs';
       converted = converted.replace(re, replacement);
     }
@@ -147,3 +147,43 @@ export function parseSpeech(input, orderMode = 'qtyPrice') {
   return { action: 'add', item, qty, unit, unitPrice, subtotal };
 }
 
+
+
+// Batch recognition requires both quantity and price; incomplete speech stays pending.
+// Separators make boundaries explicit; a new name after two numbers also starts an item.
+export function parseSpeechBatch(input, orderMode = 'qtyPrice') {
+  if (typeof input !== 'string') return { actions: [], pending: '' };
+  let text = input.toLowerCase().replace(/₱/g, ' ').replace(/(\d),(?=\d{3}\b)/g, '$1');
+  const tens = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  text = text.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -]+(one|two|three|four|five|six|seven|eight|nine))?\b/g,
+    (_, ten, one) => String(tens[ten] + (ENGLISH_COUNTS[one] || 0)));
+  const counts = { ...TAGALOG_COUNTS, ...ENGLISH_COUNTS, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  text = text.replace(/\b[a-z]+\b/g, word => word in counts ? String(counts[word]) : word);
+  text = text.replace(/\b(pesos?|php|price|presyo|quantity|qty)\b/g, ' ');
+  const actions = [];
+  const unfinished = [];
+  for (const phrase of text.split(/\b(?:tapos|tsaka|saka|then|next|and|at)\b|[,;!?]/)) {
+    let chunk = [], numberCount = 0;
+    const flush = () => {
+      if (!chunk.length) return;
+      const value = chunk.join(' ');
+      if (/^(undo|bura)$/.test(value)) actions.push({ action: 'undo' });
+      else if (numberCount === 2 && !/(?:^|\s)-\d/.test(value)) {
+        const parsed = parseSpeech(value, orderMode);
+        if (parsed?.action === 'add' && parsed.item !== 'item' && parsed.qty > 0 && parsed.unitPrice >= 0 && Number.isFinite(parsed.subtotal)) actions.push(parsed);
+        else unfinished.push(value);
+      } else unfinished.push(value);
+      chunk = []; numberCount = 0;
+    };
+    for (const token of phrase.trim().split(/\s+/).filter(Boolean)) {
+      const number = /^-?\d+(?:\.\d+)?$/.test(token);
+      const tail = UNIT_KEYWORDS.has(token) || ['kg', 'lb', 'na', 'ng', 'ang', 'ay'].includes(token);
+      if (numberCount >= 2 && !tail) flush();
+      if (/^(undo|bura)$/.test(token)) { flush(); chunk.push(token); flush(); continue; }
+      chunk.push(token);
+      if (number) numberCount++;
+    }
+    flush();
+  }
+  return { actions, pending: unfinished.join(' ').trim() };
+}

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { isProActive } from '../../payments/rules.mjs'
-import { parseSpeech } from '../utils/parseSpeech'
+import { parseSpeechBatch } from '../utils/parseSpeech'
 import { playDetectBeep } from '../utils/feedbackSound'
 
 export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil, onUpgrade }) {
@@ -18,41 +18,93 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
   const languageMode = lang.startsWith('fil') || lang === 'en-PH' ? 'taglish' : 'english'
   const availableLangs = LANG_GROUPS[languageMode]
 
-  const startListening = () => {
-    if (plan !== 'paid' || !isProActive(proUntil)) {
-      setShowUpgrade(true)
-      return
-    }
-    if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
-      alert('Web Speech API not supported in this browser')
-      return
-    }
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    const recognition = new Recognition()
-    recognition.lang = lang
-    recognition.interimResults = false
-    recognition.continuous = false
+  const [error, setError] = useState('')
+  const recognitionRef = useRef(null)
+  const wantedRef = useRef(false)
+  const timerRef = useRef(null)
+  const pendingRef = useRef('')
+  const callbacksRef = useRef({ onAddItem, onUndo })
+  callbacksRef.current = { onAddItem, onUndo }
 
+  const stopListening = () => {
+    wantedRef.current = false
+    clearTimeout(timerRef.current)
+    recognitionRef.current?.stop()
+    setListening(false)
+    if (pendingRef.current) setError('Incomplete item not added. Say the item, quantity and price together, or use Manual Add.')
+    pendingRef.current = ''
+  }
+
+  useEffect(() => {
+    const onHidden = () => { if (document.hidden) stopListening() }
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      wantedRef.current = false
+      clearTimeout(timerRef.current)
+      const recognition = recognitionRef.current
+      if (recognition) {
+        recognition.onresult = recognition.onend = recognition.onerror = null
+        recognition.abort()
+      }
+      document.removeEventListener('visibilitychange', onHidden)
+    }
+  }, [])
+
+  const startListening = () => {
+    if (wantedRef.current) return
+    if (plan !== 'paid' || !isProActive(proUntil)) { setShowUpgrade(true); return }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!Recognition) { setError('Voice recognition is not supported in this browser. Use Manual Add.'); return }
+    wantedRef.current = true
+    pendingRef.current = ''
     setListening(true)
     setTranscript('')
-    recognition.start()
-
-    recognition.onresult = (event) => {
-      const spoken = event.results[0][0].transcript
-      setTranscript(spoken)
-      const parsed = parseSpeech(spoken, orderMode)
-      if (!parsed) return
-      if (parsed.action === 'undo') {
-        onUndo?.()
-        playDetectBeep('success')
-      } else if (parsed.action === 'add') {
-        onAddItem?.(parsed.item, parsed.qty, parsed.unitPrice, parsed.unit)
-        playDetectBeep('success')
+    setError('')
+    const begin = () => {
+      if (!wantedRef.current) return
+      const recognition = new Recognition()
+      recognitionRef.current = recognition
+      recognition.lang = lang
+      recognition.continuous = true
+      recognition.interimResults = true
+      const handled = new Set()
+      recognition.onresult = event => {
+        if (recognitionRef.current !== recognition) return
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i]
+          const spoken = result[0].transcript
+          setTranscript(spoken)
+          if (!result.isFinal || handled.has(i)) continue
+          handled.add(i)
+          const batch = parseSpeechBatch(`${pendingRef.current} ${spoken}`, orderMode)
+          pendingRef.current = batch.pending
+          setError(batch.pending ? 'Waiting for a complete item, quantity and price…' : '')
+          for (const parsed of batch.actions) {
+            if (parsed.action === 'undo') callbacksRef.current.onUndo?.()
+            else callbacksRef.current.onAddItem?.(parsed.item, parsed.qty, parsed.unitPrice, parsed.unit)
+            playDetectBeep('success')
+          }
+        }
+      }
+      recognition.onerror = event => {
+        if (!wantedRef.current || event.error === 'no-speech') return
+        wantedRef.current = false
+        setListening(false)
+        setError('Microphone or speech service stopped. Check permission and connection, then tap Mic again.')
+      }
+      recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return
+        if (wantedRef.current) timerRef.current = setTimeout(begin, 250)
+        else setListening(false)
+      }
+      try { recognition.start() }
+      catch {
+        wantedRef.current = false
+        setListening(false)
+        setError('Could not start the microphone. Try again or use Manual Add.')
       }
     }
-
-    recognition.onerror = () => setListening(false)
-    recognition.onend = () => setListening(false)
+    begin()
   }
 
   const closeUpgrade = () => setShowUpgrade(false)
@@ -76,7 +128,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
       {/* Order-mode segmented toggle (Item · Qty · Price | Item · Price · Qty) */}
       <div className="grid grid-cols-2 gap-1 bg-inset p-1 rounded-xl min-w-0">
         <button
-          onClick={() => setOrderMode('qtyPrice')}
+          disabled={listening} onClick={() => setOrderMode('qtyPrice')}
           className={`px-2 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] truncate ${
             orderMode === 'qtyPrice' ? 'bg-accent text-on-accent' : 'text-accent-bright'
           }`}
@@ -84,7 +136,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
           Item · Qty · Price
         </button>
         <button
-          onClick={() => setOrderMode('priceQty')}
+          disabled={listening} onClick={() => setOrderMode('priceQty')}
           className={`px-2 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] truncate ${
             orderMode === 'priceQty' ? 'bg-accent text-on-accent' : 'text-accent-bright'
           }`}
@@ -98,7 +150,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
         {availableLangs.map((l) => (
           <button
             key={l}
-            onClick={() => setLang(l)}
+            disabled={listening} onClick={() => setLang(l)}
             className={`px-2 py-1 rounded-lg text-xs font-semibold border ${
               lang === l
                 ? 'bg-accent text-on-accent border-accent'
@@ -114,10 +166,10 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
       <div className="grid grid-cols-2 gap-2.5 min-w-0">
         <button
           className="min-h-[52px] rounded-xl bg-accent text-on-accent font-semibold"
-          disabled={listening}
-          onClick={startListening}
+          aria-pressed={listening}
+          onClick={listening ? stopListening : startListening}
         >
-          {listening ? '🔴 Listening' : '🎤 Mic'}
+          {listening ? '⏹ Stop Recording' : '🎤 Mic'}
         </button>
         <button className="min-h-[52px] rounded-xl bg-panel border border-accent text-accent-bright font-semibold">
           📷 Barcode Scan
@@ -127,9 +179,12 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
       {/* Transcript */}
       <div className="bg-inset rounded-lg px-3 py-2 text-sm flex items-center gap-2 min-w-0">
         {listening && <span className="text-accent-bright animate-pulse">🔴 Listening...</span>}
-        {transcript && <span className="font-mono truncate">{transcript}</span>}
+        {transcript && <span className="font-mono break-words min-w-0">{transcript}</span>}
       </div>
 
+      <p className="text-xs text-soft">Tap Mic once, say each item with its quantity and price, then tap Stop Recording. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
+      <p className="text-xs text-soft">Voice creates text for your cart; this app does not save an audio recording. Leaving Cart or hiding the page stops the mic.</p>
+      {error && <p role="status" className="text-xs text-accent-bright">{error}</p>}
       {showUpgrade && upgradeCard}
     </div>
   )

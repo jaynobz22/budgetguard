@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import authStore from '../lib/authStore'
-import { HelpFooter } from './HelpPages'
+import { HelpFooter, HelpLink } from './HelpPages'
 
-export default function AuthView({ initialMode = 'login', onSuccess }) {
+export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
   const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login')
   const [form, setForm] = useState({ fullName: '', email: '', password: '', plan: 'free' })
   const [loading, setLoading] = useState(false)
@@ -32,6 +32,11 @@ export default function AuthView({ initialMode = 'login', onSuccess }) {
     <div className="w-full max-w-md mx-auto px-3.5 pb-28 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <header className="bg-panel border-b border-edge py-2 px-3 flex items-center justify-between min-w-0">
         <div className="flex items-center gap-2 min-w-0">
+          {onBack && (
+            <button type="button" onClick={onBack} className="px-2 py-1 rounded-lg bg-inset border border-edge text-accent-bright text-xs font-semibold shrink-0" aria-label="Back to home">
+              ←
+            </button>
+          )}
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#48CAE4" strokeWidth="2" className="shrink-0">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="M9 12l2 2 4-4" />
@@ -111,7 +116,7 @@ export default function AuthView({ initialMode = 'login', onSuccess }) {
             {loading ? 'Please wait…' : mode === 'login' ? 'Login' : 'Create Account'}
           </button>
         </form>
-        <p className="bg-auth-notice">Review our Terms & Conditions and Privacy Policy using the links below before creating an account.</p>
+        <p className="bg-auth-notice">By continuing, you agree to our <HelpLink to="/terms">Terms &amp; Conditions</HelpLink> and <HelpLink to="/privacy">Privacy Policy</HelpLink>.</p>
       </main>
       <HelpFooter />
     </div>

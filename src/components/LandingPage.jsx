@@ -1,10 +1,13 @@
-import React from 'react'
+import React, { useState } from 'react'
 import ShoppingHero from './ShoppingHero'
-import { HelpFooter, HelpLink } from './HelpPages'
+import { LandingTabs } from './BottomTabs'
+import { FAQ, Guide, HelpFooter, LegalSubTabs } from './HelpPages'
 
 export default function LandingPage({ onRegister, onLogin }) {
+  const [tab, setTab] = useState('home')
+
   return (
-    <div className="w-full max-w-md mx-auto px-3.5 pb-8 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
+    <div className="w-full max-w-md mx-auto px-3.5 pb-24 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <header className="bg-panel border-b border-edge py-2 px-3 flex items-center justify-between min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
@@ -16,15 +19,43 @@ export default function LandingPage({ onRegister, onLogin }) {
             <p className="text-xs text-accent-bright">Check Before You Pay</p>
           </div>
         </div>
-        
+        {tab !== 'home' && (
+          <button
+            type="button"
+            onClick={onLogin}
+            className="px-2.5 py-1.5 rounded-lg bg-accent text-on-accent text-xs font-bold shrink-0"
+          >
+            Login
+          </button>
+        )}
       </header>
 
-      <ShoppingHero onRegister={onRegister} onLogin={onLogin} />
+      {tab === 'home' && <ShoppingHero onRegister={onRegister} onLogin={onLogin} />}
 
-      <div className="bg-landing-help"><HelpLink to="/guide">New here? Follow the shopping guide →</HelpLink></div>
-      <HelpFooter />
+      {tab === 'guide' && (
+        <section className="py-4 bg-help-embedded" aria-label="Shopping guide">
+          <h1 className="bg-panel-title">How to use BudgetGuard</h1>
+          <Guide />
+          <HelpFooter />
+        </section>
+      )}
 
+      {tab === 'faq' && (
+        <section className="py-4 bg-help-embedded" aria-label="Frequently asked questions">
+          <h1 className="bg-panel-title">FAQ &amp; Plans</h1>
+          <FAQ />
+          <HelpFooter />
+        </section>
+      )}
 
+      {tab === 'legal' && (
+        <section className="py-4" aria-label="Legal and support">
+          <h1 className="bg-panel-title">Legal &amp; Support</h1>
+          <LegalSubTabs />
+        </section>
+      )}
+
+      <LandingTabs active={tab} onChange={setTab} />
     </div>
   )
 }

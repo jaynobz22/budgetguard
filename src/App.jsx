@@ -8,10 +8,13 @@ import ConfirmationBar from './components/ConfirmationBar'
 import LandingPage from './components/LandingPage'
 import AuthView from './components/AuthView'
 import BottomTabs from './components/BottomTabs'
-import HelpPages, { HelpFooter, useHelpPath } from './components/HelpPages'
+import HelpPages, { HelpSubTabs, LegalSubTabs, useHelpPath } from './components/HelpPages'
 import PricesPanel from './components/PricesPanel'
 import SubscriptionPanel, { PaymentAdmin } from './components/SubscriptionPanel'
 import SettingsBar from './components/SettingsBar'
+import ResellerPanel from './components/ResellerPanel'
+import PurchaseHistory, { SavePurchase } from './components/PurchaseHistory'
+import { DEFAULT_RESELLER } from './lib/reseller.mjs'
 import { getActiveStore } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
@@ -35,12 +38,14 @@ function App() {
   const helpPath = useHelpPath()
   // Every hook runs on every render, before any early return.
   const [activeTab, setActiveTab] = useState('cart')
+  const [accountSubTab, setAccountSubTab] = useState('profile')
   const [authScreen, setAuthScreen] = useState('landing')
   const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
 
   const [budget, setBudget] = useState(BUDGET_DEFAULT)
   const [warningBuffer, setWarningBuffer] = useState(WARNING_BUFFER_DEFAULT)
   const [cart, setCart] = useState([])
+  const [reseller, setReseller] = useState(() => ({ ...DEFAULT_RESELLER }))
   const [pending, setPending] = useState(null)
   const [confirming, setConfirming] = useState(false)
 
@@ -75,9 +80,9 @@ function App() {
   if (!user) {
     switch (authScreen) {
       case 'login':
-        return <AuthView initialMode="login" onSuccess={() => setSessionUser(authStore.getSessionUser())} />
+        return <AuthView initialMode="login" onSuccess={() => setSessionUser(authStore.getSessionUser())} onBack={() => setAuthScreen('landing')} />
       case 'register':
-        return <AuthView initialMode="register" onSuccess={() => setSessionUser(authStore.getSessionUser())} />
+        return <AuthView initialMode="register" onSuccess={() => setSessionUser(authStore.getSessionUser())} onBack={() => setAuthScreen('landing')} />
       default:
         return (
           <LandingPage
@@ -105,7 +110,7 @@ function App() {
 
   const addItem = (name, qty, unitPrice, unit = 'pcs') => {
     const subtotal = Math.round(qty * unitPrice * 100) / 100
-    const newItem = { id: Date.now(), name, qty, unitPrice, unit, subtotal }
+    const newItem = { id: crypto.randomUUID(), name, qty, unitPrice, unit, subtotal }
     playDetectBeep('success')
     setCart(prev => [...prev, newItem])
     setPending({ item: name, qty, unitPrice, unit, subtotal, newItem })
@@ -160,31 +165,63 @@ function App() {
     <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <BudgetGuardHeader />
 
-      {activeTab === 'account' && <section aria-label="Account settings"><h2 className="bg-panel-title">Your account</h2>
-      {/* Member bar with plan badge, upgrade and logout */}
-      <div className="flex items-center justify-between gap-2 bg-panel rounded-2xl border border-edge shadow-sm p-2 mb-3 min-w-0">
-        <div className="min-w-0">
-          <div className="text-xs text-soft">Signed in as</div>
-          <div className="text-sm font-semibold text-ink truncate">{user.fullName}</div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-            {user.plan === 'paid' ? 'PAID · PRO' : 'FREE'}
-          </span>
-          <button
-            onClick={async () => {
-              await authStore.logoutUser()
-              setSessionUser(null)
-              setAuthScreen('landing')
-            }}
-            className="px-2 py-1 rounded-lg bg-panel border border-edge text-accent-bright text-xs font-semibold"
-          >
-            Logout
-          </button>
-        </div>
-      </div>
+      {activeTab === 'account' && (
+        <section aria-label="Account settings">
+          <h2 className="bg-panel-title">Account</h2>
+          <div className="bg-subtabs bg-subtabs-5 mb-4" role="tablist" aria-label="Account sections">
+            {[
+              ['profile', 'Pro & Plan'],
+              ['history', 'History'],
+              ['settings', 'Settings'],
+              ['help', 'Guide & FAQ'],
+              ['legal', 'Legal'],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={accountSubTab === id}
+                onClick={() => setAccountSubTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-      <SubscriptionPanel user={user} onUser={setSessionUser} /><SettingsBar /><HelpFooter /></section>}
+          {accountSubTab === 'profile' && (
+            <>
+              <div className="flex items-center justify-between gap-2 bg-panel rounded-2xl border border-edge shadow-sm p-3 mb-3 min-w-0">
+                <div className="min-w-0">
+                  <div className="text-xs text-soft">Signed in as</div>
+                  <div className="text-sm font-semibold text-ink truncate">{user.fullName}</div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
+                    {user.plan === 'paid' ? 'PAID · PRO' : 'FREE'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await authStore.logoutUser()
+                      setSessionUser(null)
+                      setAuthScreen('landing')
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs font-semibold"
+                  >
+                    Logout
+                  </button>
+                </div>
+              </div>
+              <SubscriptionPanel user={user} onUser={setSessionUser} />
+            </>
+          )}
+
+          {accountSubTab === 'history' && <PurchaseHistory isPro={user.plan === 'paid'} onUpgrade={() => setAccountSubTab('profile')} />}
+          {accountSubTab === 'settings' && <SettingsBar />}
+          {accountSubTab === 'help' && <HelpSubTabs />}
+          {accountSubTab === 'legal' && <LegalSubTabs />}
+        </section>
+      )}
 
       {activeTab === 'cart' && <>
       <BudgetGuardrail
@@ -197,10 +234,12 @@ function App() {
         activeStore={getActiveStore()}
       />
 
+      <ResellerPanel settings={reseller} onChange={setReseller} cart={cart} />
+
       <div className="container mx-auto px-4 py-6">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
-            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} plan={user?.plan || 'free'} proUntil={user?.proUntil} onUpgrade={() => setActiveTab('account')} />
+            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} plan={user?.plan || 'free'} proUntil={user?.proUntil} onUpgrade={() => { setAccountSubTab('profile'); setActiveTab('account') }} />
             <ManualAdd onAdd={addItem} />
           </div>
 
@@ -208,10 +247,20 @@ function App() {
             <ConfirmationBar pending={pending} onSave={() => setConfirming(false)} onRetry={() => setPending(null)} />
             <CartList
               cart={cart}
+              reseller={reseller}
               onDelete={deleteItem}
               onIncrement={incrementQty}
               onDecrement={decrementQty}
               onMultiply10={multiplyQty10}
+            />
+            <SavePurchase
+              cart={cart}
+              total={runningTotal}
+              isPro={user.plan === 'paid'}
+              defaultStore={getActiveStore()}
+              onSaved={() => setCart([])}
+              onUpgrade={() => { setAccountSubTab('profile'); setActiveTab('account') }}
+              onViewHistory={() => { setAccountSubTab('history'); setActiveTab('account') }}
             />
             <button
               onClick={clearCart}
@@ -227,7 +276,7 @@ function App() {
       {activeTab === 'scan' && <div className="bg-shopping-panel"><ManualAdd scanOnly onAdd={addItem} /></div>}
       {activeTab === 'prices' && <PricesPanel />}
 
-      <div className="bg-total-dock fixed bottom-0 left-0 right-0 bg-panel/95 backdrop-blur-sm border-t border-edge p-3 shadow-sm z-40 min-w-0">
+      {activeTab !== 'account' && <div className="bg-total-dock fixed bottom-0 left-0 right-0 bg-panel/95 backdrop-blur-sm border-t border-edge p-3 shadow-sm z-40 min-w-0">
         <div className="flex justify-between items-end gap-2">
           <div>
             <div className="text-xs text-soft font-medium">Total:</div>
@@ -240,7 +289,7 @@ function App() {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
       <BottomTabs active={activeTab} onChange={setActiveTab} />
     </div>
   )

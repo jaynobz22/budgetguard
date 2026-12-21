@@ -1,5 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, PRO_PRICE } from './payments/rules.mjs';
+import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer))
@@ -144,6 +145,51 @@ export default {
       } catch(e) {
         // Do not expose database internals or private connection details.
         return json({ error: 'Payment service is unavailable. Contact support; do not send another payment.' }, 503);
+      }
+    }
+
+    // Purchase History: every read, save and delete is limited to the signed-in shopper's own rows.
+    if (pathname === '/api/purchases' || pathname.startsWith('/api/purchases/')) {
+      const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+      try {
+        const user = await getSessionUser();
+        if (!user) return json({ error: 'Please log in again.' }, 401);
+        // Pro only. Saved records are kept and become readable again after renewal.
+        if (user.plan !== 'paid') return json({ error: 'Purchase History is a Pro feature. Subscribe or renew in Account > Pro & Plan.' }, 403);
+        if (pathname === '/api/purchases' && request.method === 'GET') {
+          let period;
+          try { period = periodInput(url.searchParams.get('year'), url.searchParams.get('month')); } catch (e) { return json({ error: e.message }, 400); }
+          const yearRows = await sql`
+            SELECT EXTRACT(MONTH FROM purchased_on)::int AS month, SUM(amount_paid)::float8 AS total, COUNT(*)::int AS count
+            FROM bg_purchases WHERE user_id = ${user.id} AND purchased_on >= ${period.year + '-01-01'}::date AND purchased_on < ${(period.year + 1) + '-01-01'}::date
+            GROUP BY 1`;
+          const rows = await sql`
+            SELECT id, to_char(purchased_on, 'YYYY-MM-DD') AS purchased_on, store_name, estimated_total::float8 AS estimated_total,
+              amount_paid::float8 AS amount_paid, item_count, items, created_at
+            FROM bg_purchases WHERE user_id = ${user.id} AND purchased_on >= ${period.from}::date AND purchased_on < ${period.to}::date
+            ORDER BY purchased_on DESC, created_at DESC LIMIT 501`;
+          return json({ year: period.year, month: period.month, ...summarize(yearRows, period.month), purchases: rows.slice(0, 500), truncated: rows.length > 500 });
+        }
+        if (pathname === '/api/purchases' && request.method === 'POST') {
+          let input;
+          try { input = purchaseInput(await readJson(request)); } catch (e) { return json({ error: e.message }, 400); }
+          const rows = await sql`
+            INSERT INTO bg_purchases (id, user_id, purchased_on, store_name, estimated_total, amount_paid, item_count, items)
+            VALUES (${input.id}, ${user.id}, ${input.purchasedOn}::date, ${input.storeName}, ${input.estimatedTotal}, ${input.amountPaid}, ${input.items.length}, ${JSON.stringify(input.items)}::jsonb)
+            ON CONFLICT (id) DO NOTHING RETURNING id`;
+          if (rows.length) return json({ saved: true, id: input.id, amountPaid: input.amountPaid }, 201);
+          // A retry of the same save must not record the purchase twice.
+          const mine = await sql`SELECT id FROM bg_purchases WHERE id = ${input.id} AND user_id = ${user.id}`;
+          return mine.length ? json({ saved: true, id: input.id, amountPaid: input.amountPaid }) : json({ error: 'This purchase could not be saved. Please try again.' }, 409);
+        }
+        const one = pathname.match(/^\/api\/purchases\/([a-f0-9-]{36})$/);
+        if (one && request.method === 'DELETE') {
+          const rows = await sql`DELETE FROM bg_purchases WHERE id = ${one[1]} AND user_id = ${user.id} RETURNING id`;
+          return rows.length ? json({ deleted: true }) : json({ error: 'This record was not found. Refresh your history.' }, 404);
+        }
+        return json({ error: 'Not found' }, 404);
+      } catch (e) {
+        return json({ error: 'Purchase History is unavailable right now. Your cart was not changed; please try again.' }, 503);
       }
     }
 

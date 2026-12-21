@@ -1,3 +1,5 @@
+import { ItemResale } from './ResellerPanel'
+
 const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
 
 function getCurrencySymbol() {
@@ -12,7 +14,7 @@ function getCurrencySymbol() {
   return CURRENCY_SYMBOLS.PHP
 }
 
-export default function CartList({ cart, onDelete, onIncrement, onDecrement, onMultiply10 }) {
+export default function CartList({ cart, onDelete, onIncrement, onDecrement, onMultiply10, reseller }) {
   const symbol = getCurrencySymbol()
 
   return (
@@ -29,6 +31,7 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
               {symbol}{it.subtotal.toFixed(2)}
             </span>
           </div>
+          <ItemResale item={it} settings={reseller} />
           {/* Bottom line: qty/unit × price (left) + compact buttons (right) */}
           <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap">
             <span className="text-xs text-soft truncate min-w-0">

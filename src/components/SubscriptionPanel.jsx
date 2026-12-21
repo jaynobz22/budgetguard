@@ -34,7 +34,7 @@ export default function SubscriptionPanel({user, onUser}) {
   const pending = payments.some(p => p.status === 'pending')
   return <section className="bg-shopping-panel bg-payment" aria-label="Pro subscription">
     <p className="bg-payment-kicker">SHOP WITH CONFIDENCE</p><h2>BudgetGuard Pro</h2><p className="bg-payment-price">₱150 <span>/ month</span></p>
-    <p>All Free features plus hands-free Voice-to-Cart. Pay manually each month. No automatic deductions.</p>
+    <p>All Free features plus Purchase History (monthly and yearly spending) and hands-free Voice-to-Cart. Pay manually each month. No automatic deductions.</p>
     {user.plan === 'paid' && <p className="bg-payment-status">Pro active until {date(user.proUntil)}.</p>}
     <button className="bg-secondary-button" onClick={load} disabled={busy}>{busy ? 'Checking payment status…' : 'Refresh payment status'}</button>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
