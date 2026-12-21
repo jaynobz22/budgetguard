@@ -1,0 +1,602 @@
+diff --git a/src/App.jsx b/src/App.jsx
+index 1590543..1686674 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -11,49 +11,37 @@ import { getActiveStore } from './lib/priceStore'
+ import authStore from './lib/authStore'
+ import { playDetectBeep } from './utils/feedbackSound'
+ 
+-function App() {
+-  const BUDGET_DEFAULT = 3000
+-
+-   const [authScreen, setAuthScreen] = useState('landing')
+-   const [sessionUser, setSessionUser] = useState(authStore.getSessionUser())
+-
+-  const user = sessionUser
+-  if (!user) {
+-    switch (authScreen) {
+-      case 'login':
+-        return <AuthView initialMode="login" onSuccess={() => { setAuthScreen('landing'); window.location.hash = '#/dashboard' }} />
+-      case 'register':
+-        return <AuthView initialMode="register" onSuccess={() => { setAuthScreen('landing'); window.location.hash = '#/dashboard' }} />
+-      default:
+-        return <LandingPage onRegister={() => { setAuthScreen('register'); window.location.hash = '#/register' }} onLogin={() => { setAuthScreen('login'); window.location.hash = '#/login' }} />
+-    }
++const BUDGET_DEFAULT = 3000
++const WARNING_BUFFER_DEFAULT = 2900
++
++// Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
++function safeRead(key) {
++  try {
++    const raw = localStorage.getItem(key)
++    if (!raw) return {}
++    const parsed = JSON.parse(raw)
++    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
++  } catch {
++    return {}
+   }
+-  const WARNING_BUFFER_DEFAULT = 2900
++}
+ 
+-  // State first – everything else depends on it
+-  const [budget, setBudget] = useState(() => BUDGET_DEFAULT)
+-  const [warningBuffer, setWarningBuffer] = useState(() => WARNING_BUFFER_DEFAULT)
++function App() {
++  // Every hook runs on every render, before any early return.
++  const [authScreen, setAuthScreen] = useState('landing')
++  const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
++
++  const [budget, setBudget] = useState(BUDGET_DEFAULT)
++  const [warningBuffer, setWarningBuffer] = useState(WARNING_BUFFER_DEFAULT)
+   const [cart, setCart] = useState([])
+   const [pending, setPending] = useState(null)
+   const [confirming, setConfirming] = useState(false)
+ 
+-  // Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
+-  const safeRead = (key) => {
+-    try {
+-      const raw = localStorage.getItem(key)
+-      if (!raw) return {}
+-      const parsed = JSON.parse(raw)
+-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+-    } catch {
+-      return {}
+-    }
+-  }
+-
+   // Load saved state from localStorage
+   useEffect(() => {
+     const saved = safeRead('budgetGuard')
+-    if (saved.budget !== undefined) setBudget(saved.budget)
+-    if (saved.warningBuffer !== undefined) setWarningBuffer(saved.warningBuffer)
++    if (typeof saved.budget === 'number') setBudget(saved.budget)
++    if (typeof saved.warningBuffer === 'number') setWarningBuffer(saved.warningBuffer)
+     if (Array.isArray(saved.cart)) setCart(saved.cart)
+   }, [])
+ 
+@@ -62,12 +50,31 @@ function App() {
+     setSessionUser(authStore.getSessionUser())
+   }, [])
+ 
+-  // Persist to localStorage
++  // Persist only while signed in, so a signed-out render cannot wipe saved data
+   useEffect(() => {
++    if (!sessionUser) return
+     localStorage.setItem('budgetGuard', JSON.stringify({ budget, warningBuffer, cart }))
+-  }, [budget, warningBuffer, cart])
++  }, [budget, warningBuffer, cart, sessionUser])
++
++  const user = sessionUser
++
++  if (!user) {
++    switch (authScreen) {
++      case 'login':
++        return <AuthView initialMode="login" onSuccess={() => setSessionUser(authStore.getSessionUser())} />
++      case 'register':
++        return <AuthView initialMode="register" onSuccess={() => setSessionUser(authStore.getSessionUser())} />
++      default:
++        return (
++          <LandingPage
++            onRegister={() => setAuthScreen('register')}
++            onLogin={() => setAuthScreen('login')}
++          />
++        )
++    }
++  }
+ 
+-  const runningTotal = cart.reduce((sum, it) => sum + it.subtotal, 0)
++  const runningTotal = cart.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0)
+ 
+   // Ensure correct precedence: subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
+   const taxEnabled = false
+@@ -160,7 +167,8 @@ function App() {
+           <button
+             onClick={async () => {
+               await authStore.logoutUser()
+-              window.location.hash = ''
++              setSessionUser(null)
++              setAuthScreen('landing')
+             }}
+             className="px-2 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
+           >
+@@ -223,4 +231,4 @@ function App() {
+   )
+ }
+ 
+-export default App
+\ No newline at end of file
++export default App
+diff --git a/src/components/AuthView.jsx b/src/components/AuthView.jsx
+index fb61122..5b29381 100644
+--- a/src/components/AuthView.jsx
++++ b/src/components/AuthView.jsx
+@@ -1,14 +1,15 @@
+ import React, { useState } from 'react'
+ import authStore from '../lib/authStore'
+ 
+-export default function AuthView({ onSuccess }) {
+-  const [mode, setMode] = useState('login') // 'login' | 'register'
++export default function AuthView({ initialMode = 'login', onSuccess }) {
++  const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login')
+   const [form, setForm] = useState({ fullName: '', email: '', password: '', plan: 'free' })
+   const [loading, setLoading] = useState(false)
+   const [error, setError] = useState('')
+ 
+   const handleSubmit = async (e) => {
+     e.preventDefault()
++    const { fullName, email, password, plan } = form
+     setLoading(true)
+     setError('')
+     try {
+@@ -19,7 +20,6 @@ export default function AuthView({ onSuccess }) {
+       }
+       const user = authStore.getSessionUser()
+       if (onSuccess) onSuccess(user)
+-      window.location.hash = '#/dashboard'
+     } catch (err) {
+       setError(err.message || 'Authentication failed.')
+     } finally {
+@@ -38,6 +38,7 @@ export default function AuthView({ onSuccess }) {
+           <h1 className="text-lg font-bold text-emerald-700 truncate">BudgetGuard</h1>
+         </div>
+         <button
++          type="button"
+           onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+           className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
+         >
+@@ -115,7 +116,7 @@ export default function AuthView({ onSuccess }) {
+             disabled={loading}
+             className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
+           >
+-            {mode === 'login' ? 'Login' : 'Create Account'}
++            {loading ? 'Please wait…' : mode === 'login' ? 'Login' : 'Create Account'}
+           </button>
+         </form>
+       </main>
+diff --git a/src/components/Header.jsx b/src/components/Header.jsx
+index 2ec74e0..ad9f69f 100644
+--- a/src/components/Header.jsx
++++ b/src/components/Header.jsx
+@@ -7,32 +7,26 @@ export default function BudgetGuardHeader() {
+   return (
+     <header className="bg-emerald-100 border-b border-emerald-200 py-2 px-3 min-w-0">
+       <div className="flex items-center justify-between gap-2 min-w-0">
+-        <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
+         <div className="flex items-center gap-2 min-w-0">
+-          <span className="font-extrabold tracking-tight">
+-            <span className="text-[#1852D6]">Budget</span>
+-            <span className="text-[#05A86B]">Guard</span>
+-          </span>
++          <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
++          <div className="flex flex-col gap-0.5 min-w-0">
++            <span className="font-extrabold tracking-tight">
++              <span className="text-[#1852D6]">Budget</span>
++              <span className="text-[#05A86B]">Guard</span>
++            </span>
++            <p className="text-xs text-emerald-600">Check Before You Pay</p>
++          </div>
+         </div>
++        <button
++          onClick={() => setShowSettings((v) => !v)}
++          className="p-2 rounded-lg bg-white border border-emerald-200 text-emerald-700 min-h-[38px] min-w-[38px]"
++          aria-label="Settings"
++          aria-expanded={showSettings}
++        >
++          ⚙
++        </button>
+       </div>
+-      <div className="flex items-center gap-2 min-w-0">
+-        <div className="flex items-center gap-2 min-w-0">
+-          {/* Emerald shield icon */}
+-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2" className="shrink-0">
+-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+-            <path d="M9 12l2 2 4-4" />
+-          </svg>
+-          <h1 className="text-lg font-bold text-emerald-700 truncate">BudgetGuard</h1>
+-        </div>
+-      </div>
+-      <button
+-        onClick={() => setShowSettings((v) => !v)}
+-        className="p-2 rounded-lg bg-white border border-emerald-200 text-emerald-700 min-h-[38px] min-w-[38px]"
+-        aria-label="Settings"
+-      >
+-        ⚙
+-      </button>
++      {showSettings && <SettingsBar />}
+     </header>
+   )
+ }
+-
+diff --git a/src/components/LandingPage.jsx b/src/components/LandingPage.jsx
+index 2c16558..3fd7299 100644
+--- a/src/components/LandingPage.jsx
++++ b/src/components/LandingPage.jsx
+@@ -1,39 +1,6 @@
+ import React from 'react'
+-import authStore from '../lib/authStore'
+ 
+ export default function LandingPage({ onRegister, onLogin }) {
+-  const handleRegister = async () => {
+-    const fullName = document.getElementById('reg-fullname').value.trim()
+-    const email = document.getElementById('reg-email').value.trim()
+-    const password = document.getElementById('reg-password').value.trim()
+-    const plan = document.querySelector('input[name="reg-plan"]:checked')?.value || 'free'
+-    if (!fullName || !email || !password) {
+-      alert('Please fill all fields.')
+-      return
+-    }
+-    try {
+-      await authStore.registerUser({ fullName, email, password, plan })
+-      window.location.hash = '#/dashboard'
+-    } catch (e) {
+-      alert(e.message || 'Registration failed.')
+-    }
+-  }
+-
+-  const handleLogin = async () => {
+-    const email = document.getElementById('login-email').value.trim()
+-    const password = document.getElementById('login-password').value.trim()
+-    if (!email || !password) {
+-      alert('Enter email and password.')
+-      return
+-    }
+-    try {
+-      await authStore.loginUser({ email, password })
+-      window.location.hash = '#/dashboard'
+-    } catch (e) {
+-      alert(e.message || 'Login failed.')
+-    }
+-  }
+-
+   return (
+     <div className="w-full max-w-md mx-auto px-3.5 pb-28 overflow-x-hidden min-w-0 min-h-screen bg-emerald-50/70 text-emerald-950 font-sans">
+       <header className="bg-emerald-100 border-b border-emerald-200 py-2 px-3 flex items-center justify-between min-w-0">
+@@ -87,14 +54,14 @@ export default function LandingPage({ onRegister, onLogin }) {
+       <div className="px-3.5 pt-4 space-y-2.5">
+         <button
+           type="button"
+-          onClick={handleRegister}
++          onClick={onRegister}
+           className="w-full bg-emerald-600 text-white py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
+         >
+           Create Account
+         </button>
+         <button
+           type="button"
+-          onClick={handleLogin}
++          onClick={onLogin}
+           className="w-full bg-white border border-emerald-300 text-emerald-700 py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
+         >
+           Login
+diff --git a/src/components/ScannerModal.jsx b/src/components/ScannerModal.jsx
+index 69bba9b..15f0d29 100644
+--- a/src/components/ScannerModal.jsx
++++ b/src/components/ScannerModal.jsx
+@@ -1,124 +1,110 @@
+-import React, { useState, useEffect, useRef } from 'react'
+-import { Html5Qrcode } from 'html5-qrcode'
+-import { Html5QrcodeSupportedFormats } from 'html5-qrcode'
++import React, { useState, useEffect, useRef, useCallback } from 'react'
++import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
+ import { playDetectBeep } from '../utils/feedbackSound'
+ 
++const READER_ID = 'bg-barcode-reader'
++
++const FORMATS_TO_SUPPORT = [
++  Html5QrcodeSupportedFormats.EAN_13,
++  Html5QrcodeSupportedFormats.EAN_8,
++  Html5QrcodeSupportedFormats.UPC_A,
++  Html5QrcodeSupportedFormats.UPC_E,
++  Html5QrcodeSupportedFormats.CODE_128
++]
++
+ export default function ScannerModal({ isOpen, onScan, onClose }) {
+-  const [cameraActive, setCameraActive] = useState(false)
+-  const [barcode, setBarcode] = useState('')
+-  const decodedRef = useRef(false)
++  // idle = camera not asked for yet, starting = permission + stream, active = scanning
++  const [status, setStatus] = useState('idle')
++  const [error, setError] = useState('')
+   const qrRef = useRef(null)
++  const decodedRef = useRef(false)
+ 
+-  const handleScan = (text) => {
+-    setBarcode(text)
+-    onScan?.(text)
+-    onClose?.()
+-  }
++  const stopScanner = useCallback(() => {
++    const qr = qrRef.current
++    qrRef.current = null
++    if (!qr) return
++    Promise.resolve()
++      .then(() => qr.stop())
++      .catch(() => {})
++      .then(() => {
++        try {
++          qr.clear()
++        } catch (_) {}
++      })
++  }, [])
+ 
++  // Reset everything when the modal closes
+   useEffect(() => {
+-    if (!isOpen) {
+-      setCameraActive(false)
+-      decodedRef.current = false
+-      return
+-    }
+-
++    if (isOpen) return
++    stopScanner()
+     decodedRef.current = false
+-    ;(async () => {
+-      try {
+-        const stream = await navigator.mediaDevices.getUserMedia({
+-          video: { facingMode: 'environment' }
+-        })
+-        setCameraActive(true)
++    setStatus('idle')
++    setError('')
++  }, [isOpen, stopScanner])
+ 
+-        const qr = new Html5Qrcode('bg-barcode-reader')
+-        qrRef.current = qr
++  // Clean up the camera on unmount
++  useEffect(() => stopScanner, [stopScanner])
+ 
+-        const onDecoded = (decodedText) => {
++  const startScan = async () => {
++    if (qrRef.current) return
++    setStatus('starting')
++    setError('')
++    decodedRef.current = false
++    try {
++      const qr = new Html5Qrcode(READER_ID)
++      qrRef.current = qr
++      await qr.start(
++        { facingMode: 'environment' },
++        { fps: 10, qrbox: { width: 240, height: 140 }, formatsToSupport: FORMATS_TO_SUPPORT },
++        (decodedText) => {
+           if (decodedRef.current) return
+           decodedRef.current = true
+           playDetectBeep('success')
+-          qr.stop()
+-            .then(() => {
+-              qr.clear()
+-              qrRef.current = null
+-            })
+-            .finally(() => {
+-              setBarcode(decodedText)
+-              onScan?.(decodedText)
+-              onClose?.()
+-            })
+-        }
+-
+-        const formatsToSupport = [
+-          Html5QrcodeSupportedFormats.EAN_13,
+-          Html5QrcodeSupportedFormats.EAN_8,
+-          Html5QrcodeSupportedFormats.UPC_A,
+-          Html5QrcodeSupportedFormats.UPC_E,
+-          Html5QrcodeSupportedFormats.CODE_128
+-        ]
+-
+-        qr.start(
+-          { facingMode: 'environment' },
+-          { fps: 10, qrbox: { width: 240, height: 140 }, formatsToSupport },
+-          onDecoded,
+-          () => {}
+-        )
+-      } catch (err) {
+-        alert('Camera permission denied or unavailable: ' + err.message)
+-      }
+-    })()
+-
+-    return () => {
+-      if (qrRef.current) {
+-        qrRef.current.stop().then(() => qrRef.current.clear())
+-        qrRef.current = null
+-      }
+-      setCameraActive(false)
+-      decodedRef.current = false
++          stopScanner()
++          onScan?.(decodedText)
++          onClose?.()
++        },
++        () => {}
++      )
++      setStatus('active')
++    } catch (err) {
++      stopScanner()
++      setStatus('error')
++      setError(err?.message || 'Camera unavailable.')
+     }
+-  }, [isOpen, onScan, onClose])
++  }
+ 
+   if (!isOpen) return null
+ 
+   return (
+     <div className="fixed inset-0 bg-emerald-900/60 backdrop-blur-sm z-50" id="scanner-modal">
+-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-80 bg-white rounded-lg p-6 shadow-xl">
++      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[80vh] overflow-y-auto bg-white rounded-lg p-6 shadow-xl">
+         <h3 className="text-emerald-700 font-bold mb-4 text-center">
+-          {cameraActive ? 'Camera Active' : 'Scanner Modal'}
++          {status === 'active' ? 'Scanning…' : 'Scan barcode'}
+         </h3>
+-        {cameraActive ? (
+-          <p className="text-center text-sm text-gray-500">
+-            Rear camera active. Present barcode in front of camera.
+-          </p>
+-        ) : (
+-          <p className="text-center text-sm text-gray-500">
+-            Press button to request rear-camera permission.
+-          </p>
++
++        <div id={READER_ID} className="w-full min-h-[180px] rounded-lg bg-emerald-950 overflow-hidden" />
++
++        {status === 'error' && (
++          <p className="text-center text-sm text-red-600 mt-3">{error}</p>
+         )}
+-        <div className="mt-4 flex flex-col gap-2">
++
++        {status !== 'active' && (
+           <button
+-            onClick={() => setCameraActive(true)}
+-            className="flex-1 bg-emerald-600 text-white py-2 rounded hover:bg-emerald-700 text-sm font-medium"
++            onClick={startScan}
++            className="mt-4 w-full bg-emerald-600 text-white py-2 rounded hover:bg-emerald-700 text-sm font-medium"
+           >
+-            Scan Barcode
++            {status === 'starting' ? 'Starting camera…' : 'Scan Barcode'}
+           </button>
+-          {cameraActive && (
+-            <button
+-              onClick={() => handleScan(barcode || '123456789012')}
+-              className="flex-1 bg-amber-500 text-white py-2 rounded hover:bg-amber-600 text-sm font-medium"
+-            >
+-              Submit
+-            </button>
+-          )}
+-        </div>
++        )}
++
+         <button
+           onClick={onClose}
+           className="mt-4 w-full bg-slate-200 text-slate-700 py-2 rounded hover:bg-slate-300 text-sm font-medium"
+         >
+-          I-close
++          Close
+         </button>
+       </div>
+     </div>
+   )
+ }
+-
+diff --git a/src/components/SettingsBar.jsx b/src/components/SettingsBar.jsx
+index d645315..d8a2bbf 100644
+--- a/src/components/SettingsBar.jsx
++++ b/src/components/SettingsBar.jsx
+@@ -1,19 +1,6 @@
+-import { useState, useEffect } from 'react'
+-
+-// Keys stored inside budgetGuard object
+-const SETTINGS_KEYS = ['language', 'currency', 'taxEnabled', 'taxRate']
++import { useState } from 'react'
+ 
+ export default function SettingsBar() {
+-  // Load from existing budgetGuard localStorage
+-  useEffect(() => {
+-    const stored = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
+-    SETTINGS_KEYS.forEach((k) => {
+-      if (stored[k] !== undefined) {
+-        // ensure state reflects stored value; we manage state via onChange below
+-      }
+-    })
+-  }, [])
+-
+   const getStored = (key) => {
+     const s = JSON.parse(localStorage.getItem('budgetGuard') || '{}')
+     return s[key]
+@@ -21,7 +8,7 @@ export default function SettingsBar() {
+ 
+   const storedLanguage = getStored('language') || 'taglish'
+   const storedCurrency = getStored('currency') || 'PHP'
+-  const storedTaxEnabled = getStored('taxEnabled') === 'true' || false
++  const storedTaxEnabled = getStored('taxEnabled') === true || getStored('taxEnabled') === 'true'
+   const storedTaxRate = parseFloat(getStored('taxRate')) || 0
+ 
+   const [language, setLanguage] = useState(storedLanguage)
+@@ -37,8 +24,8 @@ export default function SettingsBar() {
+       ...prev,
+       language,
+       currency,
+-      taxEnabled: taxEnabled ? 'true' : 'false',
+-      taxRate: taxRate.toString(),
++      taxEnabled,
++      taxRate,
+       soundEnabled,
+     }
+     localStorage.setItem('budgetGuard', JSON.stringify(next))
+diff --git a/src/lib/authStore.js b/src/lib/authStore.js
+index e277deb..822593c 100644
+--- a/src/lib/authStore.js
++++ b/src/lib/authStore.js
+@@ -106,18 +106,30 @@ export function getSessionUser() {
+   return null;
+ }
+ 
+-let currentSessionUser = getSessionUser();
++// Starts as null: getSessionUser() reads the cached session from localStorage on demand.
++let currentSessionUser = null;
+ 
++// Settings belong to the settings bar. This only normalises what is already
++// stored so a sign-in, sign-out or plan change never overwrites them.
+ function persistSettings() {
+-  const prev = JSON.parse(localStorage.getItem('budgetGuard') || '{}');
++  let prev = {};
++  try {
++    const parsed = JSON.parse(localStorage.getItem('budgetGuard') || '{}');
++    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prev = parsed;
++  } catch (_) {
++    prev = {};
++  }
++
++  const taxRate = Number.parseFloat(prev.taxRate);
+   const next = {
+     ...prev,
+-    language: currentSessionUser ? currentSessionUser.fullName : 'taglish',
+-    currency: 'PHP',
+-    taxEnabled: currentSessionUser ? currentSessionUser.taxEnabled : false,
+-    taxRate: currentSessionUser ? parseFloat(currentSessionUser.taxRate) : 0,
+-    soundEnabled: true
++    language: typeof prev.language === 'string' ? prev.language : 'taglish',
++    currency: typeof prev.currency === 'string' ? prev.currency : 'PHP',
++    taxEnabled: prev.taxEnabled === true || prev.taxEnabled === 'true',
++    taxRate: Number.isFinite(taxRate) ? taxRate : 0,
++    soundEnabled: prev.soundEnabled !== false
+   };
++
+   localStorage.setItem('budgetGuard', JSON.stringify(next));
+ }
+ 
+@@ -129,4 +141,4 @@ const CURRENCY_OPTIONS = [
+   { code: 'SGD', symbol: 'S$' },
+   { code: 'AUD', symbol: 'A$' },
+   { code: 'CAD', symbol: 'CA$' }
+-];
+\ No newline at end of file
++];
+diff --git a/src/main.jsx b/src/main.jsx
+index a8fccfc..72b4aca 100644
+--- a/src/main.jsx
++++ b/src/main.jsx
+@@ -11,7 +11,7 @@ createRoot(container).render(
+       <App />
+     </ErrorBoundary>
+   </StrictMode>
+-)
++);
+ 
+ // Light‑mint error fallback – runs only if #root is still empty after mount
+ (() => {

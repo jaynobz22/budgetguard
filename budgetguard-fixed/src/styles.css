@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-mint-50: #f0fdf4;
+  --color-mint-100: #dcfce7;
+  --color-mint-200: #bbf7d0;
+  --color-mint-300: #86efac;
+  --color-mint-400: #4ade80;
+  --color-forest-500: #15803d;
+  --color-forest-600: #166534;
+  --color-forest-700: #14532d;
+  --color-slate-dark: #1f2937;
+  --color-slate-medium: #4b5563;
+}
+

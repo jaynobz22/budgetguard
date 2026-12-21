@@ -1,0 +1,32 @@
+import { useState } from 'react'
+import SettingsBar from './SettingsBar'
+
+export default function BudgetGuardHeader() {
+  const [showSettings, setShowSettings] = useState(false)
+
+  return (
+    <header className="bg-emerald-100 border-b border-emerald-200 py-2 px-3 min-w-0">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-extrabold tracking-tight">
+              <span className="text-[#1852D6]">Budget</span>
+              <span className="text-[#05A86B]">Guard</span>
+            </span>
+            <p className="text-xs text-emerald-600">Check Before You Pay</p>
+          </div>
+        </div>
+        <button
+          onClick={() => setShowSettings((v) => !v)}
+          className="p-2 rounded-lg bg-white border border-emerald-200 text-emerald-700 min-h-[38px] min-w-[38px]"
+          aria-label="Settings"
+          aria-expanded={showSettings}
+        >
+          ⚙
+        </button>
+      </div>
+      {showSettings && <SettingsBar />}
+    </header>
+  )
+}
