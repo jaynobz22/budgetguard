@@ -13,7 +13,8 @@ export default function BudgetGuardrail({
   activeStore,
 }) {
 
-  const pct = Math.min(100, Math.max(0, (runningTotal / budget) * 100))
+  const hasBudget = budget > 0
+  const pct = hasBudget ? Math.min(100, Math.max(0, (runningTotal / budget) * 100)) : 0
 
   // Read currency/tax from localStorage (no context dependency changes)
   const stored = (() => {
@@ -33,9 +34,9 @@ export default function BudgetGuardrail({
   const tax = taxEnabled ? runningTotal * (taxRate / 100) : 0
   const checkoutTotal = taxEnabled ? runningTotal + tax : 0
 
-  const [editingBudget, setEditingBudget] = useState(false)
+  const [editingBudget, setEditingBudget] = useState(!hasBudget)
 
-  const storePills = ['Gaisano Calinan', 'Palengke'].map((s) => (
+  const storePills = ['Palengke'].map((s) => (
     <button
       key={s}
       onClick={() => setActiveStore(s)}
@@ -60,7 +61,8 @@ export default function BudgetGuardrail({
           {storePills}
           <input
             type="text"
-            placeholder="Custom store"
+            placeholder="Type your store name"
+            aria-label="Store name"
             value={activeStore}
             onChange={(e) => setActiveStore(e.target.value)}
             onBlur={(e) => e.target.value.trim() && setActiveStore(e.target.value.trim())}
@@ -74,18 +76,18 @@ export default function BudgetGuardrail({
         <div className="flex items-baseline justify-between gap-1 min-w-0">
           <span className="text-xs text-soft truncate min-w-0">Remaining Budget</span>
           <span className="text-3xl font-bold tabular-nums text-accent-bright shrink-0 min-w-0">
-            {symbol}{Math.max(0, budget - runningTotal).toFixed(2)}
+            {hasBudget ? `${symbol}${Math.max(0, budget - runningTotal).toFixed(2)}` : 'Not set'}
           </span>
         </div>
         <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-soft">
           <span className="min-w-0">
             Running Total{' '}
-            <span className={`${runningTotal >= budget ? 'text-red-400' : runningTotal >= warningBuffer ? 'text-amber-400' : 'text-accent-bright'} font-bold`}>
+            <span className={`${hasBudget && runningTotal >= budget ? 'text-red-400' : hasBudget && warningBuffer > 0 && runningTotal >= warningBuffer ? 'text-amber-400' : 'text-accent-bright'} font-bold`}>
               {symbol}{runningTotal.toFixed(2)}
             </span>
           </span>
           <span className="text-accent-bright font-bold shrink-0">
-            Budget Limit {symbol}{budget.toFixed(2)}
+            {hasBudget ? `Budget Limit ${symbol}${budget.toFixed(2)}` : 'Set your budget below'}
           </span>
         </div>
       </div>
@@ -123,7 +125,9 @@ export default function BudgetGuardrail({
                 <input
                   type="number"
                   min="0"
-                  value={budget}
+                  value={budget || ''}
+                  placeholder="Enter amount"
+                  aria-label="Budget amount"
                   onChange={(e) => setBudget(Math.max(0, parseFloat(e.target.value) || 0))}
                   className="w-full bg-inset border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink focus:ring-2 focus:ring-accent focus:outline-none"
                 />
@@ -133,7 +137,9 @@ export default function BudgetGuardrail({
                 <input
                   type="number"
                   min="0"
-                  value={warningBuffer}
+                  value={warningBuffer || ''}
+                  placeholder="Optional"
+                  aria-label="Warning buffer"
                   onChange={(e) => setWarningBuffer(Math.max(0, parseFloat(e.target.value) || 0))}
                   className="w-full bg-inset border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink focus:ring-2 focus:ring-accent focus:outline-none"
                 />

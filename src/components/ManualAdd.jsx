@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import ScannerModal from './ScannerModal'
-import { getActiveStore, lookupPrice, savePrice } from '../lib/priceStore'
+import { getActiveStore, setActiveStore, lookupPrice, savePrice } from '../lib/priceStore'
 import { playDetectBeep } from '../utils/feedbackSound'
 
 export default function ManualAdd({ onAdd, scanOnly = false }) {
@@ -23,6 +23,12 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
   }
 
   const handleScan = async (barcode) => {
+    let activeStore = getActiveStore().trim()
+    if (!activeStore) {
+      activeStore = (prompt('Which store are you shopping at? Prices are saved per store.') || '').trim()
+      if (!activeStore) { setShowScanner(false); return }
+      setActiveStore(activeStore)
+    }
     const found = await lookupPrice(activeStore, barcode)
     if (found) {
       // Item already priced: quick-add sheet
@@ -101,7 +107,7 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
         Add to Cart
       </button>
       </>}
-      {scanOnly && <><h2 className="bg-panel-title">Scan an item</h2><p className="bg-panel-description">Scan a barcode to look up its price at {activeStore}. You can enter a price if it is not saved yet.</p></>}
+      {scanOnly && <><h2 className="bg-panel-title">Scan an item</h2><p className="bg-panel-description">Scan a barcode to look up its price{activeStore ? ` at ${activeStore}` : ''}. You can enter a price if it is not saved yet.</p></>}
       <button
         className="mt-2 text-sm text-accent-bright w-full font-medium hover:underline min-h-[38px]"
         onClick={() => setShowScanner(true)}

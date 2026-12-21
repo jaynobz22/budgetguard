@@ -15,12 +15,13 @@ import SettingsBar from './components/SettingsBar'
 import ResellerPanel from './components/ResellerPanel'
 import PurchaseHistory, { SavePurchase } from './components/PurchaseHistory'
 import { DEFAULT_RESELLER } from './lib/reseller.mjs'
-import { getActiveStore } from './lib/priceStore'
+import { getActiveStore, STORE_CHANGED_EVENT } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
 
-const BUDGET_DEFAULT = 3000
-const WARNING_BUFFER_DEFAULT = 2900
+// No preset budget: 0 means the shopper has not set one yet
+const BUDGET_DEFAULT = 0
+const WARNING_BUFFER_DEFAULT = 0
 
 // Safe read of budgetGuard localStorage (handles missing/invalid data gracefully)
 function safeRead(key) {
@@ -42,8 +43,9 @@ function App() {
   const [authScreen, setAuthScreen] = useState('landing')
   const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
 
-  const [budget, setBudget] = useState(BUDGET_DEFAULT)
-  const [warningBuffer, setWarningBuffer] = useState(WARNING_BUFFER_DEFAULT)
+  const [budget, setBudget] = useState(() => { const b = safeRead('budgetGuard').budget; return typeof b === 'number' ? b : BUDGET_DEFAULT })
+  const [warningBuffer, setWarningBuffer] = useState(() => { const w = safeRead('budgetGuard').warningBuffer; return typeof w === 'number' ? w : WARNING_BUFFER_DEFAULT })
+  const [activeStore, setActiveStoreState] = useState(getActiveStore)
   const [cart, setCart] = useState([])
   const [reseller, setReseller] = useState(() => ({ ...DEFAULT_RESELLER }))
   const [pending, setPending] = useState(null)
@@ -55,6 +57,13 @@ function App() {
     if (typeof saved.budget === 'number') setBudget(saved.budget)
     if (typeof saved.warningBuffer === 'number') setWarningBuffer(saved.warningBuffer)
     if (Array.isArray(saved.cart)) setCart(saved.cart)
+  }, [])
+
+  // Keep the store name current wherever it is typed (Cart, Scan or Prices)
+  useEffect(() => {
+    const sync = () => setActiveStoreState(getActiveStore())
+    window.addEventListener(STORE_CHANGED_EVENT, sync)
+    return () => window.removeEventListener(STORE_CHANGED_EVENT, sync)
   }, [])
 
   // Sync session user from authStore
@@ -101,10 +110,11 @@ function App() {
   const subtotal = runningTotal
   const totalWithTax = subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
 
+  const hasBudget = budget > 0
   const progressColor =
-    runningTotal >= budget
+    hasBudget && runningTotal >= budget
       ? 'red-500'
-      : runningTotal >= warningBuffer
+      : hasBudget && warningBuffer > 0 && runningTotal >= warningBuffer
         ? 'amber-500'
         : 'accent'
 
@@ -231,7 +241,7 @@ function App() {
         progressColor={progressColor}
         setBudget={setBudget}
         setWarningBuffer={setWarningBuffer}
-        activeStore={getActiveStore()}
+        activeStore={activeStore}
       />
 
       <ResellerPanel settings={reseller} onChange={setReseller} cart={cart} />
@@ -257,7 +267,7 @@ function App() {
               cart={cart}
               total={runningTotal}
               isPro={user.plan === 'paid'}
-              defaultStore={getActiveStore()}
+              defaultStore={activeStore}
               onSaved={() => setCart([])}
               onUpgrade={() => { setAccountSubTab('profile'); setActiveTab('account') }}
               onViewHistory={() => { setAccountSubTab('history'); setActiveTab('account') }}
@@ -285,7 +295,7 @@ function App() {
           <div className="text-right">
             <div className="text-xs text-soft font-medium">Remaining Budget:</div>
             <div className="text-lg font-bold tabular-nums">
-              {runningTotal >= budget ? <span className="text-red-400">₱0.00</span> : <span className="text-accent-bright">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
+              {!hasBudget ? <span className="text-soft">Not set</span> : runningTotal >= budget ? <span className="text-red-400">₱0.00</span> : <span className="text-accent-bright">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
             </div>
           </div>
         </div>

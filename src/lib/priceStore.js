@@ -1,13 +1,20 @@
+import { clearOldDefaults } from './defaults.mjs'
+
 export const ACTIVE_STORE_KEY = 'budgetguard_active_store';
 export const PRICES_KEY = 'budgetguard_price_store';
 
-// Default active store selector
+export const STORE_CHANGED_EVENT = 'budgetguard-store-changed';
+
+clearOldDefaults(localStorage);
+
+// No preset store: empty until the shopper types one
 export function getActiveStore() {
-  return localStorage.getItem(ACTIVE_STORE_KEY) || 'Gaisano Calinan';
+  return localStorage.getItem(ACTIVE_STORE_KEY) || '';
 }
 
 export function setActiveStore(storeName) {
   localStorage.setItem(ACTIVE_STORE_KEY, storeName);
+  window.dispatchEvent(new Event(STORE_CHANGED_EVENT));
 }
 
 // Load price records from localStorage on first import (safe parse)
@@ -118,9 +125,4 @@ export function listStorePrices(storeName) {
   return priceCache.filter(
     (p) => p.storeName.trim().toLowerCase() === normalizedStore
   );
-}
-
-// Initialize active store to default if not set
-if (!localStorage.getItem(ACTIVE_STORE_KEY)) {
-  setActiveStore('Gaisano Calinan');
 }

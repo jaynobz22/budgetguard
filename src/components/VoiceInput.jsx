@@ -27,6 +27,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
   callbacksRef.current = { onAddItem, onUndo }
 
   const stopListening = () => {
+    if (wantedRef.current) playDetectBeep('stop')
     wantedRef.current = false
     clearTimeout(timerRef.current)
     recognitionRef.current?.stop()
@@ -57,6 +58,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
     if (!Recognition) { setError('Voice recognition is not supported in this browser. Use Manual Add.'); return }
     wantedRef.current = true
     pendingRef.current = ''
+    playDetectBeep('start')
     setListening(true)
     setTranscript('')
     setError('')
@@ -82,8 +84,9 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
           for (const parsed of batch.actions) {
             if (parsed.action === 'undo') callbacksRef.current.onUndo?.()
             else callbacksRef.current.onAddItem?.(parsed.item, parsed.qty, parsed.unitPrice, parsed.unit)
-            playDetectBeep('success')
           }
+          // "Received" beep after the shopper speaks
+          if (batch.actions.length) playDetectBeep('success')
         }
       }
       recognition.onerror = event => {
@@ -162,27 +165,39 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free', proUntil,
         ))}
       </div>
 
-      {/* Side-by-side primary action buttons: Mic + Barcode Scan */}
-      <div className="grid grid-cols-2 gap-2.5 min-w-0">
+      {/* Big round mic: breathes when ready, ripples while recording */}
+      <div className="bg-mic-wrap">
         <button
-          className="min-h-[52px] rounded-xl bg-accent text-on-accent font-semibold"
+          type="button"
+          className={`bg-mic ${listening ? 'is-recording' : 'is-ready'}`}
           aria-pressed={listening}
+          aria-label={listening ? 'Stop Recording' : 'Mic'}
           onClick={listening ? stopListening : startListening}
         >
-          {listening ? '⏹ Stop Recording' : '🎤 Mic'}
+          <span className="bg-mic-ring" aria-hidden="true" />
+          <span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />
+          <span className="bg-mic-core">
+            {listening ? (
+              <svg viewBox="0 0 24 24" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" />
+                <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" />
+              </svg>
+            )}
+          </span>
         </button>
-        <button className="min-h-[52px] rounded-xl bg-panel border border-accent text-accent-bright font-semibold">
-          📷 Barcode Scan
-        </button>
+        <p className="bg-mic-label" aria-live="polite">{listening ? 'Listening… tap to stop' : 'Tap the mic to speak'}</p>
       </div>
 
       {/* Transcript */}
-      <div className="bg-inset rounded-lg px-3 py-2 text-sm flex items-center gap-2 min-w-0">
-        {listening && <span className="text-accent-bright animate-pulse">🔴 Listening...</span>}
-        {transcript && <span className="font-mono break-words min-w-0">{transcript}</span>}
-      </div>
+      {transcript && (
+        <div className="bg-inset rounded-lg px-3 py-2 text-sm text-center min-w-0">
+          <span className="font-mono break-words min-w-0">{transcript}</span>
+        </div>
+      )}
 
-      <p className="text-xs text-soft">Tap Mic once, say each item with its quantity and price, then tap Stop Recording. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
+      <p className="text-xs text-soft">Tap the Mic once and wait for the beep, say each item with its quantity and price, then tap the Mic again to stop. A beep after you speak means the item was received. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
       <p className="text-xs text-soft">Voice creates text for your cart; this app does not save an audio recording. Leaving Cart or hiding the page stops the mic.</p>
       {error && <p role="status" className="text-xs text-accent-bright">{error}</p>}
       {showUpgrade && upgradeCard}

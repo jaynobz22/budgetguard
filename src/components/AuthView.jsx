@@ -7,6 +7,23 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
   const [form, setForm] = useState({ fullName: '', email: '', password: '', plan: 'free' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+
+  const passwordToggle = (
+    <button
+      type="button"
+      onClick={() => setShowPassword(v => !v)}
+      aria-label={showPassword ? 'Hide password' : 'Show password'}
+      aria-pressed={showPassword}
+      className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-accent-bright rounded-r"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" />
+        <circle cx="12" cy="12" r="3" />
+        {showPassword && <path d="M4 4l16 16" />}
+      </svg>
+    </button>
+  )
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -83,13 +100,18 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
               </div>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">Password</label>
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
-                  placeholder="Create a password"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+                    placeholder="Create a password"
+                    aria-label="Password"
+                    autoComplete="new-password"
+                  />
+                  {passwordToggle}
+                </div>
               </div>
               <p className="text-sm text-soft">Start with Free. Subscribe to Pro for ₱150/month from Account after registration.</p>
             </>
@@ -103,7 +125,10 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
               </div>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">Password</label>
-                <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder="Enter your password" />
+                <div className="relative">
+                  <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder="Enter your password" aria-label="Password" autoComplete="current-password" />
+                  {passwordToggle}
+                </div>
               </div>
             </>
           )}
