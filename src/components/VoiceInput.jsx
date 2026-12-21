@@ -57,27 +57,27 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
   const closeUpgrade = () => setShowUpgrade(false)
 
   const upgradeCard = (
-    <div className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-3 min-w-0 mt-2">
-      <h3 className="text-xs font-semibold text-emerald-700 mb-1.5">Upgrade to Pro (Paid)</h3>
-      <p className="text-xs text-slate-600 mb-3">Hindi pa available ang Voice-to-Cart sa free plan. Isa ito sa paid version.</p>
+    <div className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0 mt-2">
+      <h3 className="text-xs font-semibold text-accent-bright mb-1.5">Upgrade to Pro (Paid)</h3>
+      <p className="text-xs text-soft mb-3">Hindi pa available ang Voice-to-Cart sa free plan. Isa ito sa paid version.</p>
       <button
         onClick={() => { window.dispatchEvent(new CustomEvent('upgrade-to-paid')); closeUpgrade() }}
-        className="w-full bg-emerald-600 text-white py-2 rounded-lg text-xs font-semibold min-h-[40px]"
+        className="w-full bg-accent text-on-accent py-2 rounded-lg text-xs font-semibold min-h-[40px]"
       >
         Activate Paid (Demo)
       </button>
-      <button onClick={closeUpgrade} className="mt-2 text-xs text-emerald-600 underline">Close</button>
+      <button onClick={closeUpgrade} className="mt-2 text-xs text-accent-bright underline">Close</button>
     </div>
   )
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
       {/* Order-mode segmented toggle (Item · Qty · Price | Item · Price · Qty) */}
-      <div className="grid grid-cols-2 gap-1 bg-emerald-50 p-1 rounded-xl min-w-0">
+      <div className="grid grid-cols-2 gap-1 bg-inset p-1 rounded-xl min-w-0">
         <button
           onClick={() => setOrderMode('qtyPrice')}
           className={`px-2 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] truncate ${
-            orderMode === 'qtyPrice' ? 'bg-emerald-500 text-white' : 'text-emerald-700'
+            orderMode === 'qtyPrice' ? 'bg-accent text-on-accent' : 'text-accent-bright'
           }`}
         >
           Item · Qty · Price
@@ -85,7 +85,7 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
         <button
           onClick={() => setOrderMode('priceQty')}
           className={`px-2 py-1.5 rounded-lg text-xs font-semibold min-h-[38px] truncate ${
-            orderMode === 'priceQty' ? 'bg-emerald-500 text-white' : 'text-emerald-700'
+            orderMode === 'priceQty' ? 'bg-accent text-on-accent' : 'text-accent-bright'
           }`}
         >
           Item · Price · Qty
@@ -100,8 +100,8 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
             onClick={() => setLang(l)}
             className={`px-2 py-1 rounded-lg text-xs font-semibold border ${
               lang === l
-                ? 'bg-emerald-500 text-white border-emerald-500'
-                : 'bg-white text-emerald-700 border-emerald-200'
+                ? 'bg-accent text-on-accent border-accent'
+                : 'bg-panel text-accent-bright border-edge'
             }`}
           >
             {l}
@@ -112,20 +112,20 @@ export default function VoiceInput({ onAddItem, onUndo, plan = 'free' }) {
       {/* Side-by-side primary action buttons: Mic + Barcode Scan */}
       <div className="grid grid-cols-2 gap-2.5 min-w-0">
         <button
-          className="min-h-[52px] rounded-xl bg-emerald-600 text-white font-semibold"
+          className="min-h-[52px] rounded-xl bg-accent text-on-accent font-semibold"
           disabled={listening}
           onClick={startListening}
         >
           {listening ? '🔴 Listening' : '🎤 Mic'}
         </button>
-        <button className="min-h-[52px] rounded-xl bg-white border border-emerald-300 text-emerald-700 font-semibold">
+        <button className="min-h-[52px] rounded-xl bg-panel border border-accent text-accent-bright font-semibold">
           📷 Barcode Scan
         </button>
       </div>
 
       {/* Transcript */}
-      <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex items-center gap-2 min-w-0">
-        {listening && <span className="text-emerald-500 animate-pulse">🔴 Listening...</span>}
+      <div className="bg-inset rounded-lg px-3 py-2 text-sm flex items-center gap-2 min-w-0">
+        {listening && <span className="text-accent-bright animate-pulse">🔴 Listening...</span>}
         {transcript && <span className="font-mono truncate">{transcript}</span>}
       </div>
 

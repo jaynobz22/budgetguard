@@ -3,7 +3,7 @@ import ScannerModal from './ScannerModal'
 import { getActiveStore, lookupPrice, savePrice } from '../lib/priceStore'
 import { playDetectBeep } from '../utils/feedbackSound'
 
-export default function ManualAdd({ onAdd }) {
+export default function ManualAdd({ onAdd, scanOnly = false }) {
   const [name, setName] = useState('')
   const [qty, setQty] = useState(1)
   const [price, setPrice] = useState('')
@@ -54,15 +54,16 @@ export default function ManualAdd({ onAdd }) {
   }
 
   return (
-    <section className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-3 min-w-0">
-      <h3 className="text-sm font-semibold text-emerald-700 mb-3">Manual Add</h3>
+    <section className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0">
+      {!scanOnly && <>
+      <h3 className="text-sm font-semibold text-accent-bright mb-3">Manual Add</h3>
       {/* Row 1: full-width Item Name */}
       <input
         type="text"
         placeholder="Item name"
         value={name}
         onChange={e => setName(e.target.value)}
-        className="w-full bg-white border border-emerald-200 rounded-lg px-3 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none mb-2 min-w-0"
+        className="w-full bg-inset border border-edge rounded-lg px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none mb-2 min-w-0"
       />
       {/* Row 2: Qty, Unit (pcs/kg/lb), Price */}
       <div className="grid grid-cols-3 gap-2 mb-2.5 min-w-0">
@@ -71,12 +72,12 @@ export default function ManualAdd({ onAdd }) {
           min="1"
           value={qty}
           onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
-          className="w-full min-w-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+          className="w-full min-w-0 bg-inset border border-edge rounded-lg px-2.5 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none"
         />
         <select
           value={unit}
           onChange={(e) => setUnit(e.target.value)}
-          className="w-full min-w-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+          className="w-full min-w-0 bg-inset border border-edge rounded-lg px-2.5 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none"
         >
           <option value="pcs">pcs</option>
           <option value="kg">kg</option>
@@ -89,23 +90,25 @@ export default function ManualAdd({ onAdd }) {
           placeholder="Unit price (₱)"
           value={price}
           onChange={e => setPrice(e.target.value)}
-          className="w-full min-w-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-2 text-sm text-emerald-800 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+          className="w-full min-w-0 bg-inset border border-edge rounded-lg px-2.5 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none"
         />
       </div>
       {/* Row 3: full-width Idagdag sa Cart */}
       <button
         onClick={handleAdd}
-        className="w-full bg-emerald-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition min-h-[46px]"
+        className="w-full bg-accent text-on-accent py-2 rounded-lg text-sm font-semibold hover:bg-accent-deep transition min-h-[46px]"
       >
         Add to Cart
       </button>
+      </>}
+      {scanOnly && <><h2 className="bg-panel-title">Scan an item</h2><p className="bg-panel-description">Scan a barcode to look up its price at {activeStore}. You can enter a price if it is not saved yet.</p></>}
       <button
-        className="mt-2 text-sm text-emerald-600 w-full font-medium hover:underline min-h-[38px]"
+        className="mt-2 text-sm text-accent-bright w-full font-medium hover:underline min-h-[38px]"
         onClick={() => setShowScanner(true)}
       >
         Scan Barcode
       </button>
-      <ScannerModal onScan={handleScan} onClose={() => setShowScanner(false)} />
+      <ScannerModal isOpen={showScanner} onScan={handleScan} onClose={() => setShowScanner(false)} />
     </section>
   )
 }

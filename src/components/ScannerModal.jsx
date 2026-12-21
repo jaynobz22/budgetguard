@@ -77,22 +77,22 @@ export default function ScannerModal({ isOpen, onScan, onClose }) {
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-emerald-900/60 backdrop-blur-sm z-50" id="scanner-modal">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[80vh] overflow-y-auto bg-white rounded-lg p-6 shadow-xl">
-        <h3 className="text-emerald-700 font-bold mb-4 text-center">
+    <div className="fixed inset-0 bg-app/80 backdrop-blur-sm z-50" id="scanner-modal">
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[80vh] overflow-y-auto bg-panel rounded-lg p-6 shadow-xl">
+        <h3 className="text-accent-bright font-bold mb-4 text-center">
           {status === 'active' ? 'Scanning…' : 'Scan barcode'}
         </h3>
 
-        <div id={READER_ID} className="w-full min-h-[180px] rounded-lg bg-emerald-950 overflow-hidden" />
+        <div id={READER_ID} className="w-full min-h-[180px] rounded-lg bg-app overflow-hidden" />
 
         {status === 'error' && (
-          <p className="text-center text-sm text-red-600 mt-3">{error}</p>
+          <p className="text-center text-sm text-red-400 mt-3">{error}</p>
         )}
 
         {status !== 'active' && (
           <button
             onClick={startScan}
-            className="mt-4 w-full bg-emerald-600 text-white py-2 rounded hover:bg-emerald-700 text-sm font-medium"
+            className="mt-4 w-full bg-accent text-on-accent py-2 rounded hover:bg-accent-deep text-sm font-medium"
           >
             {status === 'starting' ? 'Starting camera…' : 'Scan Barcode'}
           </button>
@@ -100,7 +100,7 @@ export default function ScannerModal({ isOpen, onScan, onClose }) {
 
         <button
           onClick={onClose}
-          className="mt-4 w-full bg-slate-200 text-slate-700 py-2 rounded hover:bg-slate-300 text-sm font-medium"
+          className="mt-4 w-full bg-edge text-ink py-2 rounded hover:bg-edge/70 text-sm font-medium"
         >
           Close
         </button>

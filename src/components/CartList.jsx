@@ -20,42 +20,42 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
       {cart.map((it) => (
         <div
           key={it.id}
-          className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-3 min-w-0 flex flex-col gap-1.5"
+          className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0 flex flex-col gap-1.5"
         >
           {/* Top line: name + subtotal */}
           <div className="flex items-start justify-between gap-2 min-w-0">
-            <span className="text-emerald-950 font-semibold truncate min-w-0">{it.name}</span>
-            <span className="text-emerald-700 font-bold tabular-nums shrink-0">
+            <span className="text-ink font-semibold truncate min-w-0">{it.name}</span>
+            <span className="text-accent-bright font-bold tabular-nums shrink-0">
               {symbol}{it.subtotal.toFixed(2)}
             </span>
           </div>
           {/* Bottom line: qty/unit × price (left) + compact buttons (right) */}
           <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap">
-            <span className="text-xs text-slate-600 truncate min-w-0">
+            <span className="text-xs text-soft truncate min-w-0">
               {it.qty} {it.unit || 'pcs'} × {symbol}{it.unitPrice.toFixed(2)}
             </span>
             <div className="flex flex-wrap gap-1.5 min-w-0 justify-end">
               <button
                 onClick={() => onDecrement(it.id)}
-                className="min-h-[38px] px-2.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs"
+                className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs"
               >
                 -1
               </button>
               <button
                 onClick={() => onIncrement(it.id)}
-                className="min-h-[38px] px-2.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs"
+                className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs"
               >
                 +1
               </button>
               <button
                 onClick={() => onMultiply10(it.id)}
-                className="min-h-[38px] px-2.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs"
+                className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs"
               >
                 ×10
               </button>
               <button
                 onClick={() => onDelete(it.id)}
-                className="min-h-[38px] px-2.5 rounded-lg bg-white border border-red-200 text-red-600 text-xs"
+                className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-red-500/40 text-red-400 text-xs"
               >
                 Delete
               </button>
@@ -64,7 +64,7 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
         </div>
       ))}
       {cart.length === 0 && (
-        <p className="text-slate-600 text-sm py-4">Cart is empty.</p>
+        <p className="text-soft text-sm py-4">Cart is empty.</p>
       )}
     </section>
   )

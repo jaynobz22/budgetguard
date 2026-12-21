@@ -32,17 +32,17 @@ export default function SettingsBar() {
   }
 
   return (
-    <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-3">
+    <div className="bg-inset border-b border-edge px-4 py-3">
       <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-emerald-700">Language:</span>
+          <span className="text-xs font-semibold text-accent-bright">Language:</span>
           <select
             value={language}
             onChange={(e) => {
               setLanguage(e.target.value)
               persistSettings()
             }}
-            className="bg-white border border-emerald-200 rounded px-2 py-1 text-sm text-emerald-800"
+            className="bg-panel border border-edge rounded px-2 py-1 text-sm text-ink"
           >
             <option value="taglish">Taglish</option>
             <option value="english">English</option>
@@ -50,14 +50,14 @@ export default function SettingsBar() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-emerald-700">Currency:</span>
+          <span className="text-xs font-semibold text-accent-bright">Currency:</span>
           <select
             value={currency}
             onChange={(e) => {
               setCurrency(e.target.value)
               persistSettings()
             }}
-            className="bg-white border border-emerald-200 rounded px-2 py-1 text-sm text-emerald-800"
+            className="bg-panel border border-edge rounded px-2 py-1 text-sm text-ink"
           >
             <option value="PHP">₱</option>
             <option value="EUR">€</option>
@@ -70,7 +70,7 @@ export default function SettingsBar() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-emerald-700">Tax:</span>
+          <span className="text-xs font-semibold text-accent-bright">Tax:</span>
           <input
             type="checkbox"
             checked={taxEnabled}
@@ -89,13 +89,13 @@ export default function SettingsBar() {
               setTaxRateState(parseFloat(e.target.value) || 0)
               persistSettings()
             }}
-            className="w-12 bg-white border border-emerald-200 rounded px-2 py-1 text-sm text-emerald-800"
+            className="w-12 bg-panel border border-edge rounded px-2 py-1 text-sm text-ink"
           />
-          <span className="text-xs text-emerald-700">%</span>
+          <span className="text-xs text-accent-bright">%</span>
         </div>
 
         <div className="flex items-center gap-2 mt-2">
-          <label className="text-xs font-semibold text-emerald-700">Sound:</label>
+          <label className="text-xs font-semibold text-accent-bright">Sound:</label>
           <input
             type="checkbox"
             checked={soundEnabled}

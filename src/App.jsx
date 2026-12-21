@@ -7,6 +7,10 @@ import CartList from './components/CartList'
 import ConfirmationBar from './components/ConfirmationBar'
 import LandingPage from './components/LandingPage'
 import AuthView from './components/AuthView'
+import BottomTabs from './components/BottomTabs'
+import HelpPages, { HelpFooter, useHelpPath } from './components/HelpPages'
+import PricesPanel from './components/PricesPanel'
+import SettingsBar from './components/SettingsBar'
 import { getActiveStore } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
@@ -27,7 +31,9 @@ function safeRead(key) {
 }
 
 function App() {
+  const helpPath = useHelpPath()
   // Every hook runs on every render, before any early return.
+  const [activeTab, setActiveTab] = useState('cart')
   const [authScreen, setAuthScreen] = useState('landing')
   const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
 
@@ -58,6 +64,8 @@ function App() {
 
   const user = sessionUser
 
+  if (helpPath !== '/') return <HelpPages path={helpPath} />
+
   if (!user) {
     switch (authScreen) {
       case 'login':
@@ -87,7 +95,7 @@ function App() {
       ? 'red-500'
       : runningTotal >= warningBuffer
         ? 'amber-500'
-        : 'green-500'
+        : 'accent'
 
   const addItem = (name, qty, unitPrice, unit = 'pcs') => {
     const subtotal = Math.round(qty * unitPrice * 100) / 100
@@ -143,23 +151,24 @@ function App() {
   }
 
   return (
-    <div className="w-full max-w-md mx-auto px-3.5 pb-28 overflow-x-hidden min-w-0 min-h-screen bg-emerald-50/70 text-emerald-950 font-sans">
+    <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <BudgetGuardHeader />
 
+      {activeTab === 'account' && <section aria-label="Account settings"><h2 className="bg-panel-title">Your account</h2>
       {/* Member bar with plan badge, upgrade and logout */}
-      <div className="flex items-center justify-between gap-2 bg-white rounded-2xl border border-emerald-100 shadow-sm p-2 mb-3 min-w-0">
+      <div className="flex items-center justify-between gap-2 bg-panel rounded-2xl border border-edge shadow-sm p-2 mb-3 min-w-0">
         <div className="min-w-0">
-          <div className="text-xs text-slate-600">Signed in as</div>
-          <div className="text-sm font-semibold text-emerald-950 truncate">{user.fullName}</div>
+          <div className="text-xs text-soft">Signed in as</div>
+          <div className="text-sm font-semibold text-ink truncate">{user.fullName}</div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-emerald-50 text-slate-600 border-emerald-200'}`}>
+          <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${user.plan === 'paid' ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
             {user.plan === 'paid' ? 'PAID · PRO' : 'FREE'}
           </span>
           {user.plan !== 'paid' && (
             <button
               onClick={() => authStore.updateUserPlan('paid')}
-              className="px-2 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+              className="px-2 py-1 rounded-lg bg-accent text-on-accent text-xs font-semibold"
             >
               Upgrade to Pro
             </button>
@@ -170,13 +179,16 @@ function App() {
               setSessionUser(null)
               setAuthScreen('landing')
             }}
-            className="px-2 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-xs font-semibold"
+            className="px-2 py-1 rounded-lg bg-panel border border-edge text-accent-bright text-xs font-semibold"
           >
             Logout
           </button>
         </div>
       </div>
 
+      <SettingsBar /><HelpFooter /></section>}
+
+      {activeTab === 'cart' && <>
       <BudgetGuardrail
         budget={budget}
         warningBuffer={warningBuffer}
@@ -205,7 +217,7 @@ function App() {
             />
             <button
               onClick={clearCart}
-              className="w-full bg-red-100 text-red-800 py-2 rounded hover:bg-red-200 text-sm font-medium"
+              className="w-full bg-red-500/15 text-red-300 py-2 rounded hover:bg-red-500/25 text-sm font-medium"
             >
               Clear Cart
             </button>
@@ -213,20 +225,25 @@ function App() {
         </div>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-t border-emerald-100 p-3 shadow-sm z-40 min-w-0">
+      </>}
+      {activeTab === 'scan' && <div className="bg-shopping-panel"><ManualAdd scanOnly onAdd={addItem} /></div>}
+      {activeTab === 'prices' && <PricesPanel />}
+
+      <div className="bg-total-dock fixed bottom-0 left-0 right-0 bg-panel/95 backdrop-blur-sm border-t border-edge p-3 shadow-sm z-40 min-w-0">
         <div className="flex justify-between items-end gap-2">
           <div>
-            <div className="text-xs text-slate-600 font-medium">Total:</div>
-            <div className="text-lg font-bold tabular-nums text-emerald-700">₱{runningTotal.toFixed(2)}</div>
+            <div className="text-xs text-soft font-medium">Total:</div>
+            <div className="text-lg font-bold tabular-nums text-accent-bright">₱{runningTotal.toFixed(2)}</div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-slate-600 font-medium">Remaining Budget:</div>
+            <div className="text-xs text-soft font-medium">Remaining Budget:</div>
             <div className="text-lg font-bold tabular-nums">
-              {runningTotal >= budget ? <span className="text-red-600">₱0.00</span> : <span className="text-emerald-700">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
+              {runningTotal >= budget ? <span className="text-red-400">₱0.00</span> : <span className="text-accent-bright">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
             </div>
           </div>
         </div>
       </div>
+      <BottomTabs active={activeTab} onChange={setActiveTab} />
     </div>
   )
 }

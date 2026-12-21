@@ -23,19 +23,19 @@ export default function ConfirmationBar({ pending, onSave, onRetry }) {
   const total = pending.subtotal + tax
 
   return (
-    <div className="bg-emerald-50 border-b border-emerald-200 py-3 px-4 rounded-lg shadow-sm">
-      <p className="text-emerald-700 font-medium mb-3">
+    <div className="bg-inset border-b border-edge py-3 px-4 rounded-lg shadow-sm">
+      <p className="text-accent-bright font-medium mb-3">
         Add "{pending.item}" x {pending.qty} {pending.unit || 'pcs'} @ {symbol}{pending.unitPrice.toFixed(2)}? Subtotal: {symbol}{pending.subtotal.toFixed(2)}
       </p>
       {taxEnabled && (
-        <p className="text-emerald-700 text-sm mb-2">
+        <p className="text-accent-bright text-sm mb-2">
           Estimated Tax ({taxRate}%): {symbol}{tax.toFixed(2)} &nbsp;|&nbsp; Estimated Checkout Total: {symbol}{total.toFixed(2)}
         </p>
       )}
       <div className="flex gap-3 flex-col sm:flex-row">
         <button
           onClick={onSave}
-          className="flex-1 bg-green-600 text-white py-2 rounded hover:bg-green-700 text-sm font-semibold"
+          className="flex-1 bg-accent text-on-accent py-2 rounded hover:bg-accent-deep text-sm font-semibold"
         >
           Save
         </button>
@@ -46,7 +46,7 @@ export default function ConfirmationBar({ pending, onSave, onRetry }) {
           Retry
         </button>
         <button
-          className="flex-1 bg-slate-200 text-slate-700 py-2 rounded hover:bg-slate-300 text-sm font-semibold"
+          className="flex-1 bg-edge text-ink py-2 rounded hover:bg-edge/70 text-sm font-semibold"
         >
           Edit
         </button>
