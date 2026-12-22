@@ -8,7 +8,8 @@ export default function LandingPage({ onRegister, onLogin }) {
 
   return (
     <div className="w-full max-w-md mx-auto px-3.5 pb-24 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
-      <header className="bg-panel border-b border-edge py-2 px-3 flex items-center justify-between min-w-0">
+      <header className="bg-panel border-b border-edge py-2 px-3 min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <img src="/budgetguard-icon.svg" alt="" className="w-9 h-9 shrink-0" />
           <div className="flex flex-col gap-0.5 min-w-0">
@@ -16,7 +17,6 @@ export default function LandingPage({ onRegister, onLogin }) {
               <span className="text-ink">Budget</span>
               <span className="text-accent">Guard</span>
             </span>
-            <p className="text-xs text-accent-bright">Check Before You Pay</p>
           </div>
         </div>
         {tab !== 'home' && (
@@ -28,6 +28,8 @@ export default function LandingPage({ onRegister, onLogin }) {
             Login
           </button>
         )}
+        </div>
+        <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">Your Smart Shopping &amp; Business Buddy</p>
       </header>
 
       {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} /><HelpFooter /></>}

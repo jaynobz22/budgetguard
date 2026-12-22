@@ -14,7 +14,6 @@ export default function BudgetGuardHeader() {
               <span className="text-ink">Budget</span>
               <span className="text-accent">Guard</span>
             </span>
-            <p className="text-xs text-accent-bright">Check Before You Pay</p>
           </div>
         </div>
         <button
@@ -26,6 +25,7 @@ export default function BudgetGuardHeader() {
           ⚙
         </button>
       </div>
+      <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">Your Smart Shopping &amp; Business Buddy</p>
       {showSettings && <SettingsBar />}
     </header>
   )
