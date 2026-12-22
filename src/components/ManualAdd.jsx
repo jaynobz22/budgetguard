@@ -66,6 +66,7 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
       {/* Row 1: full-width Item Name */}
       <input
         type="text"
+        aria-label="Item name"
         placeholder="Item name"
         value={name}
         onChange={e => setName(e.target.value)}
@@ -76,6 +77,7 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
         <input
           type="number"
           min="1"
+          aria-label="Quantity"
           value={qty}
           onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
           className="w-full min-w-0 bg-inset border border-edge rounded-lg px-2.5 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none"
@@ -93,6 +95,7 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
           type="number"
           min="0"
           step="0.01"
+          aria-label="Unit price (₱)"
           placeholder="Unit price (₱)"
           value={price}
           onChange={e => setPrice(e.target.value)}

@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { parseSpeechBatch } from '../utils/parseSpeech'
 import { playDetectBeep } from '../utils/feedbackSound'
+import OfflineHelp, { useOnlineStatus } from './OfflineHelp'
 
 export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgrade }) {
+  const online = useOnlineStatus()
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [orderMode, setOrderMode] = useState('qtyPrice') // 'qtyPrice' | 'priceQty'
@@ -50,9 +52,20 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
     }
   }, [])
 
+  useEffect(() => {
+    if (!online && wantedRef.current) {
+      stopListening()
+      setError('Connection lost. Voice has stopped. Use Manual Add, then tap Mic again when online.')
+    }
+  }, [online])
+
   const startListening = () => {
     if (wantedRef.current) return
     if (!allowed) { setShowUpgrade(true); return }
+    if (!navigator.onLine) {
+      setError('Voice needs internet in this version. Use Manual Add while offline. Open the phone speech setup guide below for more help.')
+      return
+    }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!Recognition) { setError('Voice recognition is not supported in this browser. Use Manual Add.'); return }
     wantedRef.current = true
@@ -92,7 +105,9 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
         if (!wantedRef.current || event.error === 'no-speech') return
         wantedRef.current = false
         setListening(false)
-        setError('Microphone or speech service stopped. Check permission and connection, then tap Mic again.')
+        setError(event.error === 'network'
+          ? 'Speech service could not connect. Use Manual Add or reconnect, then tap Mic again.'
+          : 'Microphone or speech service stopped. Check permission and connection, then tap Mic again.')
       }
       recognition.onend = () => {
         if (recognitionRef.current !== recognition) return
@@ -199,6 +214,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
       <p className="text-xs text-soft">Tap the Mic once and wait for the beep, say each item with its quantity and price, then tap the Mic again to stop. A beep after you speak means the item was received. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
       <p className="text-xs text-soft">Voice creates text for your cart; this app does not save an audio recording. Leaving Cart or hiding the page stops the mic.</p>
       {error && <p role="status" className="text-xs text-accent-bright">{error}</p>}
+      <OfflineHelp />
       {showUpgrade && upgradeCard}
     </div>
   )

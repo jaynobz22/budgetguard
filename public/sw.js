@@ -1,96 +1,56 @@
-const CACHE_NAME = 'budgetguard-v5';
-const appShell = [
-  '/',
-  '/index.html',
-  '/src/main.jsx',
-  '/src/main.css',
-  '/src/App.jsx',
-];
+const CACHE_NAME = 'budgetguard-v7-store';
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      // Pre‑cache navigation HTML only
-      return cache.addAll(['/', '/index.html']);
-    })
-  );
-  self.clients.claim();
-});
-
-self.addEventListener('fetch', (event) => {
-  // Never intercept /api/ requests – let the worker handle them
-  if (event.request.url.includes('/api/')) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
-
-  const request = event.request;
-  const url = new URL(request.url);
-
-  // ---- Navigation / HTML requests ----
-  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
-    event.respondWith((async () => {
-      try {
-        const resp = await fetch(request);
-        if (!resp.headers.get('content-type')?.includes('text/html')) {
-          const cache = await caches.open(CACHE_NAME);
-          cache.put(request, resp.clone());
-        }
-        return resp;
-      } catch {
-        const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        return new Response('Offline', { status: 503 });
-      }
-    })();
-    return;
-  }
-
-  // ---- Asset requests (/assets/*) ----
-  if (url.pathname.startsWith('/assets/')) {
-    event.respondWith((async () => {
-      try {
-        const resp = await fetch(request);
-        // Never cache a response whose Content‑Type includes text/html
-        if (resp.headers.get('content-type')?.includes('text/html')) {
-          return resp;
-        }
-        const cache = await caches.open(CACHE_NAME);
-        cache.put(request, resp.clone());
-        return resp;
-      } catch {
-        return new Response('Network error', { status: 500 });
-      }
-    })();
-    return;
-  }
-
-  // ---- All other requests: stale‑while‑revalidate ----
-  event.respondWith((async () => {
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    try {
-      const resp = await fetch(request);
-      if (!resp.headers.get('content-type')?.includes('text/html')) {
-        cache.put(request, resp.clone());
-      }
-      return resp;
-    } catch {
-      return new Response('Offline', { status: 503 });
-    }
+    const response = await fetch('/index.html', { cache: 'reload' });
+    if (!response.ok) throw new Error('Cannot cache app shell');
+    const html = await response.clone().text();
+    await cache.put('/index.html', response.clone());
+    await cache.put('/', response);
+    // Vite production entry files must be available even if first loaded before
+    // this service worker controls the page. Never cache account/API responses.
+    const assets = [...new Set([...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
+      .map(match => match[1])
+      .filter(path => path.startsWith('/assets/') && /\.(js|css)(?:\?|$)/.test(path)))];
+    await cache.addAll([...assets, '/budgetguard-icon.svg', '/manifest.webmanifest']);
   })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) return caches.delete(key);
-        })
-      )
-    )
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('budgetguard-') && key !== CACHE_NAME) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin ||
+      url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+
+  const navigation = request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html';
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    try {
+      const response = await fetch(request);
+      if (response.ok && response.type !== 'opaque') {
+        const isHtml = response.headers.get('content-type')?.includes('text/html');
+        if (navigation && isHtml) {
+          await cache.put('/index.html', response.clone());
+        } else if (!isHtml) {
+          await cache.put(request, response.clone());
+        }
+      }
+      return response;
+    } catch {
+      const cached = navigation ? await cache.match('/index.html') : await cache.match(request, { ignoreVary: true });
+      return cached || new Response('Offline: open BudgetGuard online first to cache this file.', {
+        status: 503, headers: { 'Content-Type': 'text/plain' }
+      });
+    }
+  })());
 });

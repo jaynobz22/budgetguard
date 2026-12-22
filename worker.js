@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, canUse, PLANS } from './payments/rules.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
+import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer))
@@ -97,8 +98,10 @@ export default {
         const isAdmin = pathname.startsWith('/api/admin/payments');
         let user;
         if (isAdmin) {
-          if (!env.PAYMENT_ADMIN_KEY || env.PAYMENT_ADMIN_KEY.length < 32) return json({ error: 'Payment review is not configured.' }, 503);
-          if (!ctCompare(getToken(), env.PAYMENT_ADMIN_KEY)) return json({ error: 'Unauthorized' }, 401);
+          user = await getSessionUser();
+          const ownerKey = env.PAYMENT_ADMIN_KEY?.length >= 32 && ctCompare(getToken(), env.PAYMENT_ADMIN_KEY);
+          if (!ownerKey && !user) return json({ error: 'Please log in again.' }, 401);
+          if (!ownerKey && user?.isPaymentAdmin !== true) return json({ error: 'Only the payment administrator can review payments.' }, 403);
         } else {
           user = await getSessionUser();
           if (!user) return json({ error: 'Please log in again.' }, 401);
@@ -140,7 +143,7 @@ export default {
               UPDATE bg_users u SET
                 premium_until = CASE WHEN v.plan = 'premium' THEN v.pro_until ELSE u.premium_until END,
                 pro_until = CASE WHEN v.plan = 'premium' THEN u.pro_until ELSE v.pro_until END,
-                plan = 'paid', updated_at = NOW()
+                plan = 'paid'
               FROM verified v WHERE u.id = v.user_id RETURNING u.id
             ) SELECT v.* FROM verified v JOIN granted g ON g.id = v.user_id
           ` : await sql`UPDATE bg_payments SET status = 'rejected', review_note = ${note}, updated_at = NOW() WHERE id = ${match[1]} AND status = 'pending' RETURNING *`;
@@ -196,6 +199,175 @@ export default {
         return json({ error: 'Not found' }, 404);
       } catch (e) {
         return json({ error: 'Purchase History is unavailable right now. Your cart was not changed; please try again.' }, 503);
+      }
+    }
+
+    // My Store (Premium): stock, sales and utang. Every row is limited to the signed-in owner's own store.
+    if (pathname === '/api/store' || pathname.startsWith('/api/store/')) {
+      const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+      try {
+        const user = await getSessionUser();
+        if (!user) return json({ error: 'Please log in again.' }, 401);
+        // Premium only. Saved records are kept and become readable again after renewal.
+        if (!canUse(user.plan, 'store')) return json({ error: 'My Store needs Premium. Subscribe or renew in Account > Plans.' }, 403);
+        const today = manilaDate();
+        const method = request.method;
+
+        if (pathname === '/api/store' && method === 'GET') {
+          const items = await sql`
+            SELECT id, name, unit, cost::float8 AS cost, cash_price::float8 AS "cashPrice", credit_price::float8 AS "creditPrice",
+              stock::float8 AS stock, low_at::float8 AS "lowAt"
+            FROM bg_store_items WHERE user_id = ${user.id} ORDER BY name_key LIMIT 2000`;
+          const customers = await sql`
+            SELECT c.id, c.name,
+              (COALESCE((SELECT SUM(s.total) FROM bg_store_sales s WHERE s.customer_id = c.id AND s.kind = 'credit'), 0)
+               - COALESCE((SELECT SUM(p.amount) FROM bg_store_payments p WHERE p.customer_id = c.id), 0))::float8 AS balance
+            FROM bg_store_customers c WHERE c.user_id = ${user.id} ORDER BY c.name_key LIMIT 2000`;
+          const sales = await sql`
+            SELECT id, item_name AS "itemName", unit, qty::float8 AS qty, unit_price::float8 AS "unitPrice", total::float8 AS total,
+              profit::float8 AS profit, kind, customer_name AS "customerName", created_at AS "createdAt"
+            FROM bg_store_sales WHERE user_id = ${user.id} AND sold_on = ${today}::date ORDER BY created_at DESC, id DESC LIMIT 300`;
+          const [sums] = await sql`
+            SELECT COALESCE(SUM(total) FILTER (WHERE sold_on = ${today}::date), 0)::float8 AS "todaySales",
+              COALESCE(SUM(profit) FILTER (WHERE sold_on = ${today}::date), 0)::float8 AS "todayProfit",
+              COALESCE(SUM(total) FILTER (WHERE sold_on = ${today}::date AND kind = 'cash'), 0)::float8 AS "todayCash",
+              COALESCE(SUM(total) FILTER (WHERE sold_on = ${today}::date AND kind = 'credit'), 0)::float8 AS "todayCredit",
+              COALESCE(SUM(total), 0)::float8 AS "monthSales", COALESCE(SUM(profit), 0)::float8 AS "monthProfit"
+            FROM bg_store_sales WHERE user_id = ${user.id} AND sold_on >= ${today.slice(0, 8) + '01'}::date AND sold_on <= ${today}::date`;
+          const [paid] = await sql`SELECT COALESCE(SUM(amount), 0)::float8 AS "todayCollected" FROM bg_store_payments WHERE user_id = ${user.id} AND paid_on = ${today}::date`;
+          // Fast movers of the last 30 days, for the quick-tap buttons and for knowing what to buy again.
+          const top = await sql`
+            SELECT item_id AS "itemId", SUM(qty)::float8 AS qty FROM bg_store_sales
+            WHERE user_id = ${user.id} AND sold_on > ${today}::date - 30 GROUP BY item_id ORDER BY SUM(qty) DESC LIMIT 12`;
+          return json({ today, items, customers, sales, top, summary: { ...sums, ...paid } });
+        }
+
+        if (pathname === '/api/store/stock' && method === 'POST') {
+          let input;
+          try { input = stockInput(await readJson(request)); } catch (e) { return json({ error: e.message }, 400); }
+          // The batch id makes a retry after a weak signal add the stock only once.
+          const rows = await sql`
+            WITH batch AS (
+              INSERT INTO bg_store_batches (id, user_id) SELECT ${input.batchId}::text, u.id FROM bg_users u WHERE u.id = ${user.id}
+              ON CONFLICT (id) DO NOTHING RETURNING user_id
+            )
+            INSERT INTO bg_store_items (id, user_id, name, name_key, unit, cost, cash_price, credit_price, stock)
+            SELECT x.id, batch.user_id, x.name, x.key, x.unit, x.cost, x.cash, x.credit, x.qty
+            FROM jsonb_to_recordset(${JSON.stringify(input.items)}::jsonb) AS x(id text, name text, key text, unit text, cost numeric, cash numeric, credit numeric, qty numeric)
+            CROSS JOIN batch
+            ON CONFLICT (user_id, name_key) DO UPDATE SET stock = bg_store_items.stock + EXCLUDED.stock, cost = EXCLUDED.cost,
+              cash_price = EXCLUDED.cash_price, credit_price = EXCLUDED.credit_price, unit = EXCLUDED.unit, updated_at = NOW()
+            RETURNING id`;
+          if (rows.length) return json({ saved: true, count: rows.length }, 201);
+          const mine = await sql`SELECT id FROM bg_store_batches WHERE id = ${input.batchId} AND user_id = ${user.id}`;
+          return mine.length ? json({ saved: true, count: input.items.length }) : json({ error: 'This stock could not be saved. Please try again.' }, 409);
+        }
+
+        const item = pathname.match(/^\/api\/store\/items\/([a-f0-9-]{36})$/);
+        if (item && method === 'PATCH') {
+          let input;
+          try { input = itemPatch(await readJson(request)); } catch (e) { return json({ error: e.message }, 400); }
+          const clash = await sql`SELECT id FROM bg_store_items WHERE user_id = ${user.id} AND name_key = ${input.key} AND id <> ${item[1]}`;
+          if (clash.length) return json({ error: 'Another item already has this name.' }, 409);
+          const rows = await sql`
+            UPDATE bg_store_items SET name = ${input.name}, name_key = ${input.key}, unit = ${input.unit}, cost = ${input.cost},
+              cash_price = ${input.cashPrice}, credit_price = ${input.creditPrice}, stock = ${input.stock}, low_at = ${input.lowAt}, updated_at = NOW()
+            WHERE id = ${item[1]} AND user_id = ${user.id} RETURNING id`;
+          return rows.length ? json({ saved: true }) : json({ error: 'This item was not found. Refresh your stock.' }, 404);
+        }
+        if (item && method === 'DELETE') {
+          const rows = await sql`DELETE FROM bg_store_items WHERE id = ${item[1]} AND user_id = ${user.id} RETURNING id`;
+          return rows.length ? json({ deleted: true }) : json({ error: 'This item was not found. Refresh your stock.' }, 404);
+        }
+
+        if (pathname === '/api/store/sales' && method === 'POST') {
+          let input;
+          try { input = saleInput(await readJson(request)); } catch (e) { return json({ error: e.message }, 400); }
+          const already = async () => (await sql`SELECT id FROM bg_store_sales WHERE id = ${input.lines[0].sale_id} AND user_id = ${user.id}`).length > 0;
+          if (await already()) return json({ saved: true });
+          let customerId = null, customerName = '';
+          if (input.kind === 'credit') {
+            const [customer] = await sql`
+              INSERT INTO bg_store_customers (id, user_id, name, name_key)
+              SELECT ${crypto.randomUUID()}::text, u.id, ${input.customerName}::text, ${input.customerKey}::text FROM bg_users u WHERE u.id = ${user.id}
+              ON CONFLICT (user_id, name_key) DO UPDATE SET name_key = EXCLUDED.name_key RETURNING id, name`;
+            customerId = customer.id; customerName = customer.name;
+          }
+          // One statement: every item must still be in stock records, stock is reduced and the sale is written, or nothing is.
+          // Prices and capital come from the stock record, never from the browser.
+          let rows;
+          try {
+            rows = await sql`
+              WITH input AS (
+                SELECT x.sale_id, x.item_id, x.qty FROM jsonb_to_recordset(${JSON.stringify(input.lines)}::jsonb) AS x(sale_id text, item_id text, qty numeric)
+              ), sold AS (
+                UPDATE bg_store_items i SET stock = GREATEST(0, i.stock - input.qty), updated_at = NOW()
+                FROM input WHERE i.id = input.item_id AND i.user_id = ${user.id}
+                  AND (SELECT COUNT(*) FROM input n JOIN bg_store_items k ON k.id = n.item_id AND k.user_id = ${user.id}) = (SELECT COUNT(*) FROM input)
+                RETURNING input.sale_id, i.user_id, i.id AS item_id, i.name, i.unit, input.qty, i.cost,
+                  CASE WHEN ${input.kind}::text = 'credit' THEN i.credit_price ELSE i.cash_price END AS price
+              )
+              INSERT INTO bg_store_sales (id, user_id, item_id, item_name, unit, qty, unit_cost, unit_price, total, profit, kind, customer_id, customer_name, sold_on)
+              SELECT sale_id, user_id, item_id, name, unit, qty, cost, price, ROUND(price * qty, 2), ROUND(price * qty, 2) - ROUND(cost * qty, 2),
+                ${input.kind}::text, ${customerId}::text, ${customerName}::text, ${today}::date FROM sold
+              RETURNING total::float8 AS total, profit::float8 AS profit`;
+          } catch (e) {
+            // A second copy of the same request lost the race; the first one saved it.
+            if (await already()) return json({ saved: true });
+            throw e;
+          }
+          if (!rows.length) return json({ error: 'An item is no longer in your stock. Refresh and try again.' }, 409);
+          const sum = key => Math.round(rows.reduce((s, r) => s + r[key], 0) * 100) / 100;
+          return json({ saved: true, total: sum('total'), profit: sum('profit'), customerName }, 201);
+        }
+
+        // Undo a wrong entry: the stock goes back. An utang line that was already paid for cannot be removed.
+        const sale = pathname.match(/^\/api\/store\/sales\/([a-f0-9-]{36}-\d{1,3})$/);
+        if (sale && method === 'DELETE') {
+          const [done] = await sql`
+            WITH gone AS (
+              DELETE FROM bg_store_sales s WHERE s.id = ${sale[1]} AND s.user_id = ${user.id} AND (s.kind = 'cash' OR
+                (SELECT COALESCE(SUM(o.total), 0) FROM bg_store_sales o WHERE o.customer_id = s.customer_id AND o.kind = 'credit') - s.total
+                >= (SELECT COALESCE(SUM(p.amount), 0) FROM bg_store_payments p WHERE p.customer_id = s.customer_id))
+              RETURNING s.item_id, s.qty
+            ), back AS (
+              UPDATE bg_store_items i SET stock = i.stock + gone.qty, updated_at = NOW() FROM gone WHERE i.id = gone.item_id AND i.user_id = ${user.id} RETURNING i.id
+            ) SELECT (SELECT COUNT(*) FROM gone)::int AS removed, (SELECT COUNT(*) FROM back)::int AS restocked`;
+          if (done.removed) return json({ deleted: true });
+          const there = await sql`SELECT id FROM bg_store_sales WHERE id = ${sale[1]} AND user_id = ${user.id}`;
+          return there.length ? json({ error: 'This utang was already paid for, so it cannot be removed.' }, 409) : json({ error: 'This entry was not found. Refresh the list.' }, 404);
+        }
+
+        const customer = pathname.match(/^\/api\/store\/customers\/([a-f0-9-]{36})(\/payments)?$/);
+        if (customer && !customer[2] && method === 'GET') {
+          const entries = await sql`
+            SELECT * FROM (
+              SELECT 'credit' AS type, id, to_char(sold_on, 'YYYY-MM-DD') AS date, item_name AS "itemName", qty::float8 AS qty, total::float8 AS amount, created_at
+              FROM bg_store_sales WHERE customer_id = ${customer[1]} AND user_id = ${user.id} AND kind = 'credit'
+              UNION ALL
+              SELECT 'payment', id, to_char(paid_on, 'YYYY-MM-DD'), '', 0, amount::float8, created_at
+              FROM bg_store_payments WHERE customer_id = ${customer[1]} AND user_id = ${user.id}
+            ) e ORDER BY created_at DESC LIMIT 300`;
+          return json({ entries });
+        }
+        if (customer && customer[2] && method === 'POST') {
+          let input;
+          try { input = utangPaymentInput(await readJson(request)); } catch (e) { return json({ error: e.message }, 400); }
+          // A payment can never be more than what the person still owes.
+          const rows = await sql`
+            INSERT INTO bg_store_payments (id, user_id, customer_id, amount, paid_on)
+            SELECT ${input.id}::text, c.user_id, c.id, ${input.amount}::numeric, ${today}::date FROM bg_store_customers c
+            WHERE c.id = ${customer[1]} AND c.user_id = ${user.id} AND ${input.amount}::numeric <=
+              COALESCE((SELECT SUM(s.total) FROM bg_store_sales s WHERE s.customer_id = c.id AND s.kind = 'credit'), 0)
+              - COALESCE((SELECT SUM(p.amount) FROM bg_store_payments p WHERE p.customer_id = c.id), 0)
+            ON CONFLICT (id) DO NOTHING RETURNING id`;
+          if (rows.length) return json({ saved: true, amount: input.amount }, 201);
+          const mine = await sql`SELECT id FROM bg_store_payments WHERE id = ${input.id} AND user_id = ${user.id}`;
+          return mine.length ? json({ saved: true, amount: input.amount }) : json({ error: 'The payment is more than the remaining utang, or this person was not found.' }, 400);
+        }
+        return json({ error: 'Not found' }, 404);
+      } catch (e) {
+        return json({ error: 'My Store is unavailable right now. Nothing was changed; please try again.' }, 503);
       }
     }
 

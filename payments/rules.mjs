@@ -5,8 +5,8 @@ export const PLANS = Object.freeze({
 });
 export const PRO_PRICE = PLANS.pro.price;
 export const PREMIUM_PRICE = PLANS.premium.price;
-// Free: scan and manual entry. Pro adds voice and purchase history. Premium adds reseller pricing.
-const FEATURES = Object.freeze({ voice: ['pro', 'premium'], history: ['pro', 'premium'], reseller: ['premium'] });
+// Free: scan and manual entry. Pro adds voice and purchase history. Premium adds reseller pricing and My Store.
+const FEATURES = Object.freeze({ voice: ['pro', 'premium'], history: ['pro', 'premium'], reseller: ['premium'], store: ['premium'] });
 export function canUse(plan, feature) { return !!FEATURES[feature] && FEATURES[feature].includes(plan); }
 export function isProActive(until, now = Date.now()) { return !!until && Date.parse(until) > now; }
 export function planOf(row, now = Date.now()) {
@@ -16,7 +16,7 @@ export function planOf(row, now = Date.now()) {
 }
 export function publicUser(row, now = Date.now()) {
   const plan = planOf(row, now);
-  return { id: row.id, fullName: row.full_name, email: row.email, plan,
+  return { isPaymentAdmin: row.is_payment_admin === true, id: row.id, fullName: row.full_name, email: row.email, plan,
     planUntil: plan === 'premium' ? row.premium_until : plan === 'pro' ? row.pro_until : null,
     proUntil: row.pro_until || null, premiumUntil: row.premium_until || null, createdAt: row.created_at };
 }

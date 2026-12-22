@@ -13,14 +13,15 @@ async function call(url, {method='GET', token='shopper-token', body, environment
 }
 before(async()=> {
  const {PGlite}=await import('@electric-sql/pglite'); db=new PGlite();
- await db.exec(`CREATE TABLE bg_users(id SERIAL PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, password_hash TEXT, plan TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE bg_sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES bg_users(id), expires_at TIMESTAMPTZ DEFAULT NOW()+INTERVAL '7 days');`);
+ await db.exec(`CREATE TABLE bg_users(id SERIAL PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, password_hash TEXT, plan TEXT, created_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE bg_sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES bg_users(id), expires_at TIMESTAMPTZ DEFAULT NOW()+INTERVAL '7 days');`);
  await db.exec(`ALTER TABLE bg_users ADD COLUMN pro_until TIMESTAMPTZ; CREATE TABLE bg_payments (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES bg_users(id), reference VARCHAR(80) NOT NULL UNIQUE, paid_on DATE NOT NULL, amount NUMERIC(10,2) NOT NULL DEFAULT 150 CHECK (amount = 150), status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), review_note VARCHAR(300) NOT NULL DEFAULT '', pro_until TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`);
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
+ await db.exec(`ALTER TABLE bg_users ADD COLUMN is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE;`);
  await db.exec(`INSERT INTO bg_users(full_name,email,plan) VALUES ('Shopper','shopper@example.test','paid'),('Other','other@example.test','free'); INSERT INTO bg_users(full_name,email,plan) VALUES ('Store owner','store@example.test','free'); INSERT INTO bg_sessions(token,user_id) VALUES ('shopper-token',1),('other-token',2),('store-token',3);`);
  globalThis.__paymentTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('payments/rules.mjs')).href);
- const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href));
+ const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__paymentTestSql;});
@@ -61,7 +62,7 @@ test('clients cannot self-upgrade and new registrations always start Free',async
 });
 test('payment records require sign-in, owner requests require secret, readiness fails closed',async()=>{
  assert.equal((await call('/api/subscription',{token:'bad'})).status,401);
- assert.equal((await call('/api/admin/payments',{token:'shopper-token'})).status,401);
+ assert.equal((await call('/api/admin/payments',{token:'shopper-token'})).status,403);
  assert.equal((await call('/api/subscription',{environment:{DATABASE_URL:'test'}})).status,503);
 });
 test('request amount is server-set and records are private; duplicate/pending references cannot repeat',async()=>{
@@ -75,7 +76,7 @@ test('request amount is server-set and records are private; duplicate/pending re
 test('only confirmed owner approval grants one calendar month, including month-end clamp; repeats do not grant again',async()=>{
  const p=(await call('/api/admin/payments',{token:key})).data.payments[0];
  assert.equal((await call('/api/admin/payments/'+p.id,{token:key,method:'PATCH',body:{status:'approved'}})).status,400);
- assert.equal((await call('/api/admin/payments/'+p.id,{token:'other-token',method:'PATCH',body:{status:'approved',verified:true}})).status,401);
+ assert.equal((await call('/api/admin/payments/'+p.id,{token:'other-token',method:'PATCH',body:{status:'approved',verified:true}})).status,403);
  await db.query(`UPDATE bg_users SET pro_until='2099-01-31T10:00:00Z' WHERE id=1`);
  const approval=await call('/api/admin/payments/'+p.id,{token:key,method:'PATCH',body:{status:'approved',verified:true}});
  assert.equal(approval.status,200,JSON.stringify(approval));assert.equal(new Date(approval.data.payment.pro_until).toISOString(),'2099-02-28T10:00:00.000Z');
@@ -112,4 +113,26 @@ test('a Pro month paid while Premium is active starts after Premium ends and doe
 test('the database refuses a payment whose amount does not match its plan',async()=>{
  await assert.rejects(db.query(`INSERT INTO bg_payments(id,user_id,reference,paid_on,amount,plan) VALUES ('x',2,'CHEAP-0001','2026-12-21',150,'premium')`));
  await assert.rejects(db.query(`INSERT INTO bg_payments(id,user_id,reference,paid_on,amount,plan) VALUES ('y',2,'ODD-00001','2026-12-21',1500,'gold')`));
+});
+
+test('only the explicitly granted owner account can administer by session; names and submitted admin flags grant nothing',async()=>{
+ await db.exec(`INSERT INTO bg_users(full_name,email,plan) VALUES ('Julius Dabon','jdabblogger@gmail.com','free'); INSERT INTO bg_sessions(token,user_id) SELECT 'owner-session',id FROM bg_users WHERE email='jdabblogger@gmail.com';`);
+ assert.equal((await call('/api/admin/payments',{token:'owner-session'})).status,403);
+ await db.exec(fs.readFileSync('payments/admin-setup.sql','utf8'));
+ await db.exec(fs.readFileSync('payments/admin-setup.sql','utf8'));
+ assert.equal((await call('/api/auth/me',{token:'owner-session'})).data.user.isPaymentAdmin,true);
+ assert.equal((await call('/api/admin/payments',{token:'owner-session'})).status,200);
+ const fake=await call('/api/auth/register',{method:'POST',body:{fullName:'Julius Dabon',email:'impostor@example.test',password:'test-password-only',is_payment_admin:true,isPaymentAdmin:true}});
+ assert.equal(fake.data.user.isPaymentAdmin,false);
+ assert.equal((await call('/api/admin/payments',{token:fake.data.token})).status,403);
+ assert.equal((await call('/api/admin/payments',{token:'invalid'})).status,401);
+ const req=await call('/api/subscription',{token:'other-token',method:'POST',body:{plan:'pro',reference:'OWNER-NEW123',paidOn:'2026-12-21'}});
+ assert.equal(req.status,201);
+ const url='/api/admin/payments/'+req.data.payment.id;
+ assert.equal((await call(url,{token:'owner-session',method:'PATCH',body:{status:'approved',verified:false}})).status,400);
+ assert.equal((await call(url,{token:'owner-session',method:'PATCH',body:{status:'approved',verified:true}})).status,200);
+ assert.equal((await call('/api/auth/me',{token:'other-token'})).data.user.plan,'pro');
+ assert.equal((await call(url,{token:'owner-session',method:'PATCH',body:{status:'approved',verified:true}})).status,409);
+ await db.exec(`UPDATE bg_users SET is_payment_admin=FALSE WHERE email='jdabblogger@gmail.com'`);
+ assert.equal((await call('/api/admin/payments',{token:'owner-session'})).status,403);
 });

@@ -222,3 +222,47 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-payment a.bg-qr-download { display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--bg-on-action); }
 .reseller-switch.reseller-locked { padding: 0 14px; background: var(--bg-action); color: var(--bg-on-action); border-color: var(--bg-action); }
 @media (min-width: 640px) { .bg-pay-backdrop { align-items: center; } .bg-pay-dialog { border-radius: 20px; } }
+
+/* My Store (Premium) */
+.bg-store { margin: 12px 0; }
+.bg-store-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.bg-store-stats > div { min-width: 0; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--bg-line); }
+.bg-store-stats .bg-store-main { grid-column: 1 / -1; background: var(--bg-soft); }
+.bg-store-stats span { display: block; font-size: 11px; color: var(--bg-muted); }
+.bg-store-stats strong { display: block; font-size: 17px; font-weight: 800; color: var(--bg-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bg-store-stats .bg-store-main strong { font-size: 30px; color: var(--bg-primary); }
+.bg-store-kind { margin-top: 12px; }
+.bg-store-label { font-size: 13px; font-weight: 750; margin: 18px 0 8px; color: var(--bg-ink); }
+.bg-store select, .bg-store-form select { display: block; width: 100%; min-height: 44px; border: 1px solid var(--bg-line); border-radius: 10px; padding: 10px; margin-top: 6px; background: var(--bg-soft); color: var(--bg-ink); font-size: 13px; font-weight: 400; }
+.bg-store-langs { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.bg-store-langs button { min-height: 36px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--bg-line); background: var(--bg-surface); color: var(--bg-primary); font-size: 12px; font-weight: 700; }
+.bg-store-langs button[aria-pressed="true"] { background: var(--bg-action); color: var(--bg-on-action); border-color: var(--bg-action); }
+.bg-store-heard { text-align: center; padding: 10px 12px; border-radius: 10px; background: var(--bg-soft); }
+.bg-store-tips { border: 1px solid var(--bg-line); border-radius: 12px; background: var(--bg-surface); padding: 12px; margin: 10px 0; }
+.bg-store-tips summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--bg-primary); }
+.bg-store-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bg-store-chips button { min-width: 0; min-height: 56px; padding: 8px 10px; text-align: left; border-radius: 12px; border: 1px solid var(--bg-line); background: var(--bg-surface); color: var(--bg-ink); }
+.bg-store-chips button:active { background: var(--bg-soft); }
+.bg-store-chips span { display: block; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-store-chips small { display: block; font-size: 11px; color: var(--bg-muted); font-variant-numeric: tabular-nums; }
+.bg-store-chips button[data-state="out"] small, .bg-store [data-state="out"] { color: var(--bg-danger); }
+.bg-store b[data-state="low"] { color: var(--color-accent-deep); }
+.bg-store-draft { margin-top: 16px; padding: 14px; border-radius: 16px; border: 1px solid var(--bg-action); background: var(--bg-surface); }
+.bg-store-draft .bg-store-label { margin-top: 0; }
+.bg-store-draft li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bg-line); font-size: 13px; }
+.bg-store-draft li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.bg-store-draft li small { display: block; color: var(--bg-muted); font-size: 11px; }
+.bg-store-draft li > b { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--bg-primary); }
+.bg-store-qty { display: flex; align-items: center; gap: 6px; }
+.bg-store-qty button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--bg-line); background: var(--bg-soft); color: var(--bg-primary); font-size: 18px; font-weight: 700; }
+.bg-store-qty span { min-width: 22px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bg-store-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 4px; font-size: 13px; }
+.bg-store-total strong { font-size: 24px; font-weight: 800; color: var(--bg-primary); font-variant-numeric: tabular-nums; }
+.bg-store-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.bg-store-two .bg-field, .bg-store-form .bg-field { margin: 10px 0; min-width: 0; }
+.bg-store-form h2 { margin-bottom: 4px; }
+.bg-store-needs { margin: 8px 0; }
+.bg-store-needs li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--bg-line); font-size: 13px; }
+.bg-store-needs b { white-space: nowrap; }
+.bg-store-pay { margin-top: 8px; }
+.bg-store-fromcart { margin-bottom: 4px; }

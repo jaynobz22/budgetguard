@@ -15,7 +15,7 @@ const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10)
 const PLAN_CARDS = [
   { id: 'free', label: 'Free', price: '₱0', period: '', features: ['Scan barcodes to look up saved prices', 'Type the item, price and quantity yourself', 'Running total and budget guard'] },
   { id: 'pro', label: 'Pro', price: '₱150', period: '/ month', features: ['Everything in Free', 'Voice recording of item, price and quantity', 'Record of purchases and total expenses, for accounting'] },
-  { id: 'premium', label: 'Premium', price: '₱1,500', period: '/ year', features: ['Everything in Free and Pro', 'Selling prices for your store: 20% markup when sold, plus 5% when on credit', 'All future features and updates'] },
+  { id: 'premium', label: 'Premium', price: '₱1,500', period: '/ year', features: ['Everything in Free and Pro', 'My Store: record retail sales by voice or by tapping', 'Stock tracking, low-stock reminders and a buy-again list', 'Customer utang ledger, balances and partial payments', 'Daily and monthly sales and gross profit; cash and utang shown separately', 'Editable selling prices: ₱100 capital → ₱120 cash or ₱125 utang (20% + 5% of capital)', 'All future features and updates added during your paid year'] },
 ]
 const RANK = { free: 0, pro: 1, premium: 2 }
 
@@ -105,6 +105,7 @@ export default function SubscriptionPanel({user, onUser, requestedPlan, onReques
         </button>}
       </li>
     })}</ul>
+    <p className="text-soft">My Store needs internet. Review voice results before saving; offline store transactions are not queued. Gross profit is before other expenses and does not mean all utang has been collected. <HelpLink to="/guide">Read the My Store guide</HelpLink>.</p>
     <p className="text-soft">You pay by yourself each time; nothing is deducted automatically. Pro adds one month and Premium adds one year; paying early extends your current end date. Premium starts when confirmed; unused Pro days are not added to it.</p>
     <button className="bg-secondary-button" onClick={load} disabled={busy}>{busy ? 'Checking payment status…' : 'Refresh payment status'}</button>
     <h3>Payment history</h3>{payments.length === 0 ? <p>No payment requests yet.</p> : <ul className="bg-payment-history">{payments.map(p=><li key={p.id}><strong>{p.status.toUpperCase()} · {PLANS[p.plan]?.label || 'Pro'} · ₱{Number(p.amount).toFixed(2)}</strong><p>Reference: {p.reference}</p><p>Submitted: {date(p.created_at)}</p>{p.pro_until && <p>Access until: {date(p.pro_until)}</p>}{p.review_note && <p>Review note: {p.review_note}</p>}</li>)}</ul>}
@@ -112,7 +113,7 @@ export default function SubscriptionPanel({user, onUser, requestedPlan, onReques
     {payPlan && <PayDialog plan={payPlan} busy={busy} error={payError} onClose={() => setPayPlan(null)} onSubmit={submit} />}
   </section>
 }
-export function PaymentAdmin() {
+export function PaymentAdmin({ user, embedded = false }) {
   const [key, setKey] = useState('')
   const [payments, setPayments] = useState([])
   const [loaded, setLoaded] = useState(false)
@@ -123,19 +124,20 @@ export function PaymentAdmin() {
   const [note, setNote] = useState('')
   async function load(e) {
     e?.preventDefault(); setBusy(true); setError('')
-    try { const data=await api('/api/admin/payments',{key}); setPayments(data.payments); setLoaded(true) }
+    try { const data=await api('/api/admin/payments', user?.isPaymentAdmin === true ? {} : {key}); setPayments(data.payments); setLoaded(true) }
     catch(e) { setError(e.message); setPayments([]); setLoaded(false) } finally { setBusy(false) }
   }
+  useEffect(() => { setSelected(null); setPayments([]); setLoaded(false); if (user?.isPaymentAdmin === true) load() }, [user?.id, user?.isPaymentAdmin]);
   async function review(status) {
     if (!verified || busy || !selected) return
     if (!window.confirm(`${status === 'approved' ? `Approve this verified ₱${Number(selected.amount).toFixed(2)} payment and grant ${selected.plan === 'premium' ? 'one year of Premium' : 'one calendar month of Pro'}` : 'Reject this payment request'}?`)) return
     setBusy(true); setError('')
-    try { await api(`/api/admin/payments/${selected.id}`, {key,method:'PATCH',body:JSON.stringify({status,note,verified})}); setSelected(null); setVerified(false); setNote(''); await load() }
+    try { await api(`/api/admin/payments/${selected.id}`, {...(user?.isPaymentAdmin === true ? {} : {key}),method:'PATCH',body:JSON.stringify({status,note,verified})}); setSelected(null); setVerified(false); setNote(''); await load() }
     catch(e) {setError(e.message)} finally {setBusy(false)}
   }
-  return <div className="bg-help-shell bg-payment"><HelpLink to="/">← Back to BudgetGuard</HelpLink><h1>Payment review</h1><p>Owner only. Check your GoTyme transaction history yourself. The app cannot verify a bank transfer automatically.</p>
-    <form onSubmit={load}><label className="bg-field">Payment admin key<input type="password" value={key} onChange={e=>{setKey(e.target.value);setLoaded(false);setPayments([]);setSelected(null)}} required minLength={32} autoComplete="off" /></label><button disabled={busy} className="bg-primary-button">{busy?'Loading…':'Load payment requests'}</button></form>
-    <p>The key is kept only in this page’s memory. Close the page after reviewing; do not share it with customers.</p>{loaded && <button className="bg-secondary-button" onClick={()=>{setKey('');setPayments([]);setLoaded(false);setSelected(null)}}>Lock review page</button>}
+  return <div className={`${embedded ? "bg-shopping-panel" : "bg-help-shell"} bg-payment`}>{!embedded && <HelpLink to="/">← Back to BudgetGuard</HelpLink>}<h1>Admin Payments</h1><p>Owner only. Check your GoTyme transaction history yourself. The app cannot verify a bank transfer automatically.</p>
+    {user?.isPaymentAdmin === true ? <><p>Signed in as payment administrator: {user.email}</p><button type="button" disabled={busy} className="bg-primary-button" onClick={load}>{busy ? "Loading…" : "Refresh payment requests"}</button></> : <><form onSubmit={load}><label className="bg-field">Payment admin key<input type="password" value={key} onChange={e=>{setKey(e.target.value);setLoaded(false);setPayments([]);setSelected(null)}} required minLength={32} autoComplete="off" /></label><button disabled={busy} className="bg-primary-button">{busy?'Loading…':'Load payment requests'}</button></form>
+    <p>The key is kept only in this page’s memory. Close the page after reviewing; do not share it with customers.</p>{loaded && <button className="bg-secondary-button" onClick={()=>{setKey('');setPayments([]);setLoaded(false);setSelected(null)}}>Lock review page</button>}</>}
     {error && <p role="alert">{error}</p>}
     {selected && <section className="bg-help-section" aria-label="Review selected payment"><h2>Review {selected.reference}</h2><p>{selected.email} · {PLANS[selected.plan]?.label || 'Pro'} · ₱{Number(selected.amount).toFixed(2)} · Payment date {String(selected.paid_on).slice(0,10)}</p>
     <label className="bg-verify"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)} /> I checked the bank record, amount, date and reference; this is not an already-used payment.</label>

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import BudgetGuardHeader from './components/Header'
 import BudgetGuardrail from './components/BudgetGuardrail'
 import VoiceInput from './components/VoiceInput'
+import { OfflineNotice } from './components/OfflineHelp'
 import ManualAdd from './components/ManualAdd'
 import CartList from './components/CartList'
 import ConfirmationBar from './components/ConfirmationBar'
@@ -14,6 +15,7 @@ import SubscriptionPanel, { PaymentAdmin } from './components/SubscriptionPanel'
 import SettingsBar from './components/SettingsBar'
 import ResellerPanel from './components/ResellerPanel'
 import PurchaseHistory, { SavePurchase } from './components/PurchaseHistory'
+import StorePanel, { StockFromCart } from './components/StorePanel'
 import { DEFAULT_RESELLER } from './lib/reseller.mjs'
 import { canUse } from '../payments/rules.mjs'
 import { getActiveStore, STORE_CHANGED_EVENT } from './lib/priceStore'
@@ -40,6 +42,7 @@ function App() {
   const helpPath = useHelpPath()
   // Every hook runs on every render, before any early return.
   const [activeTab, setActiveTab] = useState('cart')
+  const [cartMode, setCartMode] = useState('shop')
   const [accountSubTab, setAccountSubTab] = useState('profile')
   const [authScreen, setAuthScreen] = useState('landing')
   const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
@@ -71,9 +74,12 @@ function App() {
   // Sync session user from authStore
   useEffect(() => {
     let mounted = true;
-    const refresh = () => authStore.refreshSession().then(u => { if (mounted) setSessionUser(u) }).catch(() => { if (mounted) setSessionUser(u => u ? {...u, plan: 'free'} : null) });
-    refresh(); window.addEventListener('focus', refresh);
-    return () => { mounted = false; window.removeEventListener('focus', refresh) };
+    const refresh = () => {
+      if (!navigator.onLine) return;
+      return authStore.refreshSession().then(u => { if (mounted) setSessionUser(u) }).catch(() => { if (mounted && navigator.onLine) setSessionUser(u => u ? {...u, plan: 'free'} : null) });
+    };
+    refresh(); window.addEventListener('focus', refresh); window.addEventListener('online', refresh);
+    return () => { mounted = false; window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh) };
   }, [])
 
   // Persist only while signed in, so a signed-out render cannot wipe saved data
@@ -84,7 +90,7 @@ function App() {
 
   const user = sessionUser
 
-  if (helpPath === '/payment-admin') return <PaymentAdmin />
+  if (helpPath === '/payment-admin') return <PaymentAdmin user={user} />
 
   if (helpPath !== '/') return <HelpPages path={helpPath} />
 
@@ -109,6 +115,14 @@ function App() {
   const canVoice = canUse(user.plan, 'voice')
   const canHistory = canUse(user.plan, 'history')
   const canResell = canUse(user.plan, 'reseller')
+  const canStore = canUse(user.plan, 'store')
+  const inStore = activeTab === 'cart' && cartMode === 'store'
+  // Items running low in the store go back on the shopping list at their last capital price.
+  const restock = list => {
+    setCart(prev => [...prev, ...list.filter(i => !prev.some(it => it.name.toLowerCase() === i.name.toLowerCase()))
+      .map(i => ({ id: crypto.randomUUID(), name: i.name, qty: 1, unitPrice: i.cost, unit: i.unit || 'pcs', subtotal: i.cost }))])
+    setCartMode('shop')
+  }
   // Reseller estimates stay off for anyone without Premium, even if it was on before the plan ended.
   const resellerSettings = canResell ? reseller : { ...reseller, enabled: false }
 
@@ -184,6 +198,7 @@ function App() {
   return (
     <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <BudgetGuardHeader />
+      <OfflineNotice />
 
       {activeTab === 'account' && (
         <section aria-label="Account settings">
@@ -195,6 +210,7 @@ function App() {
               ['settings', 'Settings'],
               ['help', 'Guide & FAQ'],
               ['legal', 'Legal'],
+              ...(user.isPaymentAdmin === true ? [['admin', 'Admin Payments']] : []),
             ].map(([id, label]) => (
               <button
                 key={id}
@@ -237,13 +253,20 @@ function App() {
           )}
 
           {accountSubTab === 'history' && <PurchaseHistory isPro={canHistory} onUpgrade={() => upgrade('pro')} />}
+          {accountSubTab === 'admin' && <PaymentAdmin user={user} embedded />}
           {accountSubTab === 'settings' && <SettingsBar />}
           {accountSubTab === 'help' && <HelpSubTabs />}
           {accountSubTab === 'legal' && <LegalSubTabs />}
         </section>
       )}
 
-      {activeTab === 'cart' && <>
+      {activeTab === 'cart' && <div className="bg-subtabs bg-subtabs-2 mt-3" role="tablist" aria-label="Shopping or My Store">
+        <button type="button" role="tab" aria-selected={cartMode === 'shop'} onClick={() => setCartMode('shop')}>Shopping</button>
+        <button type="button" role="tab" aria-selected={cartMode === 'store'} onClick={() => setCartMode('store')}>My Store</button>
+      </div>}
+      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('premium')} onRestock={restock} />}
+
+      {activeTab === 'cart' && cartMode === 'shop' && <>
       <BudgetGuardrail
         budget={budget}
         warningBuffer={warningBuffer}
@@ -273,6 +296,7 @@ function App() {
               onDecrement={decrementQty}
               onMultiply10={multiplyQty10}
             />
+            {canStore && <StockFromCart cart={cart} reseller={reseller} onOpenStore={() => setCartMode('store')} />}
             <SavePurchase
               cart={cart}
               total={runningTotal}
@@ -296,7 +320,7 @@ function App() {
       {activeTab === 'scan' && <div className="bg-shopping-panel"><ManualAdd scanOnly onAdd={addItem} /></div>}
       {activeTab === 'prices' && <PricesPanel />}
 
-      {activeTab !== 'account' && <div className="bg-total-dock fixed bottom-0 left-0 right-0 bg-panel/95 backdrop-blur-sm border-t border-edge p-3 shadow-sm z-40 min-w-0">
+      {activeTab !== 'account' && !inStore && <div className="bg-total-dock fixed bottom-0 left-0 right-0 bg-panel/95 backdrop-blur-sm border-t border-edge p-3 shadow-sm z-40 min-w-0">
         <div className="flex justify-between items-end gap-2">
           <div>
             <div className="text-xs text-soft font-medium">Total:</div>
