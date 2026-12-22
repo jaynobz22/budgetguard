@@ -26,7 +26,7 @@ before(async()=> {
  globalThis.__storeTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('store/rules.mjs')).href);
  speech=await import(pathToFileURL(path.resolve('store/speech.mjs')).href);
- const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__storeTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./store/rules.mjs'",href('store/rules.mjs'));
+ const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__storeTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",href('store/rules.mjs'));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__storeTestSql;});

@@ -183,17 +183,17 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 /* Big round mic button */
 .bg-mic-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 1.25rem 0 0.5rem; }
 .bg-mic { position: relative; width: 8.5rem; height: 8.5rem; border-radius: 9999px; border: 0; padding: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.bg-mic:focus-visible { outline: 3px solid var(--color-accent-bright); outline-offset: 6px; }
-.bg-mic-core { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9999px; background: var(--color-accent); color: var(--color-on-accent); box-shadow: 0 10px 30px rgb(225 29 72 / 0.28); }
-.bg-mic-ring { position: absolute; inset: 0; border-radius: 9999px; background: var(--color-accent); opacity: 0; pointer-events: none; }
+.bg-mic:focus-visible { outline: 3px solid #15803D; outline-offset: 6px; }
+.bg-mic-core { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9999px; background: #15803D; color: #FFFFFF; box-shadow: 0 10px 30px rgb(22 163 74 / 0.28); }
+.bg-mic-ring { position: absolute; inset: 0; border-radius: 9999px; background: #16A34A; opacity: 0; pointer-events: none; }
 .bg-mic.is-ready .bg-mic-core { animation: bg-mic-breathe 2.6s ease-in-out infinite; }
 .bg-mic.is-ready .bg-mic-ring { animation: bg-mic-glow 2.6s ease-in-out infinite; }
 .bg-mic.is-ready .bg-mic-ring-late { display: none; }
-.bg-mic.is-recording .bg-mic-core { background: var(--color-accent-bright); }
+.bg-mic.is-recording .bg-mic-core { background: #166534; }
 .bg-mic.is-recording .bg-mic-ring { animation: bg-mic-ripple 1.4s ease-out infinite; }
 .bg-mic.is-recording .bg-mic-ring-late { animation-delay: 0.7s; }
 .bg-mic:active .bg-mic-core { transform: scale(0.95); animation: none; }
-.bg-mic-label { font-size: 0.875rem; font-weight: 600; color: var(--color-accent-bright); text-align: center; }
+.bg-mic-label { font-size: 0.875rem; font-weight: 600; color: #166534; text-align: center; }
 @keyframes bg-mic-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 @keyframes bg-mic-glow { 0%, 100% { transform: scale(1); opacity: 0; } 50% { transform: scale(1.28); opacity: 0.28; } }
 @keyframes bg-mic-ripple { 0% { transform: scale(1); opacity: 0.45; } 100% { transform: scale(1.75); opacity: 0; } }
@@ -266,3 +266,16 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-store-needs b { white-space: nowrap; }
 .bg-store-pay { margin-top: 8px; }
 .bg-store-fromcart { margin-bottom: 4px; }
+
+/* Affiliate screens stay inside the four-tab phone shell. */
+.bg-aff-card { margin: 16px 0; padding: 16px; background: var(--bg-soft); border: 1px solid var(--bg-line); border-radius: 16px; }
+.bg-aff-qr { display: block; width: min(100%, 280px); height: auto; margin: 16px auto; background: white; object-fit: contain; border-radius: 4px; }
+.bg-aff-code { display: block; text-align: center; overflow-wrap: anywhere; font-size: 13px; }
+.bg-aff-link { font-size: 11px; overflow-wrap: anywhere; }
+.bg-aff-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin: 12px 0; }
+.bg-aff-actions a { text-decoration: none; text-align: center; }
+.bg-payment button:disabled { opacity: .5; cursor: not-allowed; }
+.bg-payment input[type="file"] { max-width: 100%; font-size: 12px; }
+.bg-payment-history p { overflow-wrap: anywhere; }
+
+.bg-payment a.bg-primary-button { color: var(--bg-on-action); text-decoration: none; }

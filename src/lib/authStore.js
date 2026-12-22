@@ -1,3 +1,4 @@
+import { savedReferral, clearReferral } from './referral.mjs'
 export default {
   registerUser,
   loginUser,
@@ -12,7 +13,7 @@ export async function registerUser({ fullName, email, password, plan }) {
   const res = await fetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fullName, email, password, plan })
+    body: JSON.stringify({ fullName, email, password, plan, referralCode: savedReferral() })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -26,6 +27,7 @@ export async function registerUser({ fullName, email, password, plan }) {
     localStorage.setItem('budgetGuard_session', JSON.stringify(user));
     currentSessionUser = user;
   }
+  clearReferral();
   persistSettings();
   return user;
 }

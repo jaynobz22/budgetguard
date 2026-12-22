@@ -1,3 +1,4 @@
+import { referralCode, payoutInput } from './affiliates/rules.mjs';
 import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, canUse, PLANS } from './payments/rules.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
@@ -91,6 +92,69 @@ export default {
         return null;
       }
     };
+
+    if (pathname === '/api/affiliate' || pathname.startsWith('/api/affiliate/') || pathname.startsWith('/api/admin/affiliates') || pathname.startsWith('/api/admin/affiliate-payouts')) {
+      const json = (data, status = 200) => Response.json(data, {status,headers:{'Cache-Control':'no-store'}});
+      try {
+        const user = await getSessionUser();
+        if (!user) return json({error:'Please log in again.'},401);
+        const admin = pathname.startsWith('/api/admin/');
+        if (admin && user.isPaymentAdmin !== true) return json({error:'Only the payment administrator can access this page.'},403);
+        const page = Math.min(100000,Math.max(1,parseInt(url.searchParams.get('page') || '1',10) || 1));
+        const offset = (page-1)*50;
+        if (pathname === '/api/affiliate' && request.method === 'GET') {
+          const [summary] = await sql`SELECT u.referral_code,
+            (SELECT COUNT(*)::int FROM bg_users WHERE sponsor_id=u.id) AS direct_count,
+            (SELECT COUNT(*)::int FROM bg_users b JOIN bg_users d ON b.sponsor_id=d.id WHERE d.sponsor_id=u.id) AS second_count,
+            COALESCE((SELECT SUM(amount) FROM bg_affiliate_commissions WHERE beneficiary_id=u.id),0)::float8 AS earned,
+            COALESCE((SELECT SUM(amount) FROM bg_affiliate_payouts WHERE user_id=u.id AND status='pending'),0)::float8 AS reserved,
+            COALESCE((SELECT SUM(amount) FROM bg_affiliate_payouts WHERE user_id=u.id AND status='paid'),0)::float8 AS paid
+            FROM bg_users u WHERE u.id=${user.id}`;
+          const commissions = await sql`SELECT id,level,plan,amount::float8,created_at FROM bg_affiliate_commissions WHERE beneficiary_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ${offset}`;
+          const payouts = await sql`SELECT id,amount::float8,recipient_name,status,reference,review_note,created_at,reviewed_at FROM bg_affiliate_payouts WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ${offset}`;
+          const [pending] = await sql`SELECT id,amount::float8 FROM bg_affiliate_payouts WHERE user_id=${user.id} AND status='pending'`;
+          return json({summary:{...summary,available:Math.max(0,Math.round((summary.earned-summary.reserved-summary.paid)*100)/100)},eligible:user.plan!=='free',eligiblePremium:user.plan==='premium',commissions:commissions.slice(0,50),payouts:payouts.slice(0,50),pending,page,hasMore:commissions.length>50 || payouts.length>50});
+        }
+        if (pathname === '/api/affiliate/payouts' && request.method === 'POST') {
+          let input; try { input=payoutInput(await readJson(request)); } catch(e) { return json({error:e.message},400); }
+          const rows=await sql`WITH locked AS MATERIALIZED (SELECT id FROM bg_users WHERE id=${user.id} FOR UPDATE), balance AS (
+            SELECT l.id,COALESCE((SELECT SUM(amount) FROM bg_affiliate_commissions WHERE beneficiary_id=l.id),0)-COALESCE((SELECT SUM(amount) FROM bg_affiliate_payouts WHERE user_id=l.id AND status IN ('pending','paid')),0) AS available FROM locked l
+          ) INSERT INTO bg_affiliate_payouts(id,user_id,amount,recipient_name,qr)
+          SELECT ${crypto.randomUUID()},id,${input.amount},${input.recipientName},${input.qr} FROM balance WHERE available>=${input.amount}
+            AND NOT EXISTS(SELECT 1 FROM bg_affiliate_payouts WHERE user_id=${user.id} AND status='pending')
+          ON CONFLICT DO NOTHING RETURNING id`;
+          return rows.length ? json({requested:true},201) : json({error:'Insufficient available earnings or a payout is already pending. Refresh your dashboard.'},409);
+        }
+        if (pathname === '/api/admin/affiliates' && request.method === 'GET') {
+          const rows=await sql`SELECT u.id,u.full_name,u.email,u.referral_code,
+            (SELECT COUNT(*)::int FROM bg_users WHERE sponsor_id=u.id) AS direct_count,
+            (SELECT COUNT(*)::int FROM bg_users b JOIN bg_users d ON b.sponsor_id=d.id WHERE d.sponsor_id=u.id) AS second_count,
+            COALESCE((SELECT SUM(amount) FROM bg_affiliate_commissions WHERE beneficiary_id=u.id),0)::float8 AS earned,
+            COALESCE(u.pro_until>NOW() OR u.premium_until>NOW(),FALSE) AS eligible,
+            COALESCE(u.premium_until>NOW(),FALSE) AS "eligiblePremium"
+            FROM bg_users u WHERE EXISTS(SELECT 1 FROM bg_users WHERE sponsor_id=u.id) ORDER BY u.full_name,u.id LIMIT 51 OFFSET ${offset}`;
+          return json({affiliates:rows.slice(0,50),hasMore:rows.length>50,page});
+        }
+        if (pathname === '/api/admin/affiliate-payouts' && request.method === 'GET') {
+          const rows=await sql`SELECT p.id,p.amount::float8,p.recipient_name,p.status,p.reference,p.review_note,p.created_at,p.reviewed_at,u.full_name,u.email FROM bg_affiliate_payouts p JOIN bg_users u ON u.id=p.user_id ORDER BY (p.status='pending') DESC,p.created_at DESC,p.id DESC LIMIT 51 OFFSET ${offset}`;
+          return json({payouts:rows.slice(0,50),hasMore:rows.length>50,page});
+        }
+        const match=pathname.match(/^\/api\/admin\/affiliate-payouts\/([a-f0-9-]{36})$/);
+        if (match && request.method === 'GET') {
+          const [payout]=await sql`SELECT p.*,u.full_name,u.email FROM bg_affiliate_payouts p JOIN bg_users u ON u.id=p.user_id WHERE p.id=${match[1]}`;
+          return payout ? json({payout}) : json({error:'Payout not found.'},404);
+        }
+        if (match && request.method === 'PATCH') {
+          const body=await readJson(request);
+          const reference=typeof body.reference==='string' ? body.reference.trim().slice(0,100) : '';
+          const note=typeof body.note==='string' ? body.note.trim().slice(0,300) : '';
+          if (!['paid','rejected'].includes(body.status) || (body.status==='paid' && (body.verified!==true || reference.length<6)) || (body.status==='rejected' && !note)) return json({error:'For payment, confirm you sent it and enter its reference (at least 6 characters). For rejection, enter a reason.'},400);
+          const rows=await sql`WITH locked AS MATERIALIZED (SELECT u.id FROM bg_users u JOIN bg_affiliate_payouts p ON p.user_id=u.id WHERE p.id=${match[1]} FOR UPDATE OF u) UPDATE bg_affiliate_payouts p SET status=${body.status},reference=${body.status==='paid'?reference:''},review_note=${note},reviewed_at=NOW() FROM locked l WHERE p.user_id=l.id AND p.id=${match[1]} AND p.status='pending' RETURNING p.id`;
+          return rows.length ? json({reviewed:true}) : json({error:'This payout was already reviewed. Refresh the list.'},409);
+        }
+        return json({error:'Not found'},404);
+      } catch(e) { return json({error:'Affiliate service is unavailable. Refresh or contact support; do not resubmit a payment.'},503); }
+    }
 
     if (pathname.startsWith('/api/subscription') || pathname.startsWith('/api/admin/payments')) {
       const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -402,8 +466,12 @@ export default {
         const userPlan = 'free'; // Only a verified payment may grant Pro.
 
         const inserted = await sql`
-          INSERT INTO bg_users (full_name, email, password_hash, plan)
-          VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan})
+          INSERT INTO bg_users (full_name, email, password_hash, plan, sponsor_id)
+          VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan},
+            CASE WHEN ${cleanEmail}='jdabblogger@gmail.com' THEN NULL ELSE COALESCE(
+              (SELECT id FROM bg_users WHERE referral_code = ${referralCode(body.referralCode)}),
+              (SELECT id FROM bg_users WHERE LOWER(TRIM(email))='jdabblogger@gmail.com')
+            ) END)
           RETURNING *
         `;
         const newUser = inserted[0];

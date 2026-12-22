@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetguard-v7-store';
+const CACHE_NAME = 'budgetguard-v9-pass-up';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

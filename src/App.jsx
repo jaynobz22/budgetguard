@@ -1,3 +1,5 @@
+import { captureReferral } from './lib/referral.mjs'
+import AffiliatePanel from './components/AffiliatePanel'
 import { useState, useEffect } from 'react'
 import BudgetGuardHeader from './components/Header'
 import BudgetGuardrail from './components/BudgetGuardrail'
@@ -9,7 +11,7 @@ import ConfirmationBar from './components/ConfirmationBar'
 import LandingPage from './components/LandingPage'
 import AuthView from './components/AuthView'
 import BottomTabs from './components/BottomTabs'
-import HelpPages, { HelpSubTabs, LegalSubTabs, useHelpPath } from './components/HelpPages'
+import HelpPages, { HelpSubTabs, LegalSubTabs, useHelpPath, HelpFooter } from './components/HelpPages'
 import PricesPanel from './components/PricesPanel'
 import SubscriptionPanel, { PaymentAdmin } from './components/SubscriptionPanel'
 import SettingsBar from './components/SettingsBar'
@@ -44,7 +46,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('cart')
   const [cartMode, setCartMode] = useState('shop')
   const [accountSubTab, setAccountSubTab] = useState('profile')
-  const [authScreen, setAuthScreen] = useState('landing')
+  const [authScreen, setAuthScreen] = useState(() => captureReferral() ? 'register' : 'landing')
   const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
 
   const [budget, setBudget] = useState(() => { const b = safeRead('budgetGuard').budget; return typeof b === 'number' ? b : BUDGET_DEFAULT })
@@ -207,6 +209,7 @@ function App() {
             {[
               ['profile', 'Plans'],
               ['history', 'History'],
+              ['affiliate', 'Affiliate'],
               ['settings', 'Settings'],
               ['help', 'Guide & FAQ'],
               ['legal', 'Legal'],
@@ -253,10 +256,12 @@ function App() {
           )}
 
           {accountSubTab === 'history' && <PurchaseHistory isPro={canHistory} onUpgrade={() => upgrade('pro')} />}
+          {accountSubTab === 'affiliate' && <AffiliatePanel user={user} onUpgrade={() => upgrade('pro')} />}
           {accountSubTab === 'admin' && <PaymentAdmin user={user} embedded />}
           {accountSubTab === 'settings' && <SettingsBar />}
           {accountSubTab === 'help' && <HelpSubTabs />}
           {accountSubTab === 'legal' && <LegalSubTabs />}
+          <HelpFooter />
         </section>
       )}
 

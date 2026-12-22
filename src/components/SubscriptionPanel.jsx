@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { HelpLink } from './HelpPages'
+import { AffiliateAdmin } from './AffiliatePanel'
 import { PLANS } from '../../payments/rules.mjs'
 
 async function api(path, {key, ...options} = {}) {
@@ -13,8 +14,8 @@ function date(value) { return value ? new Date(value).toLocaleString('en-PH', {t
 const PESO = n => `₱${Number(n).toLocaleString('en-PH')}`
 const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10)
 const PLAN_CARDS = [
-  { id: 'free', label: 'Free', price: '₱0', period: '', features: ['Scan barcodes to look up saved prices', 'Type the item, price and quantity yourself', 'Running total and budget guard'] },
-  { id: 'pro', label: 'Pro', price: '₱150', period: '/ month', features: ['Everything in Free', 'Voice recording of item, price and quantity', 'Record of purchases and total expenses, for accounting'] },
+  { id: 'free', label: 'Free', price: '₱0', period: '', features: ['Scan barcodes to look up saved prices', 'Type the item, price and quantity yourself', 'Running total and budget guard', 'Personal affiliate dashboard and referral QR (commission needs an active paid plan)'] },
+  { id: 'pro', label: 'Pro', price: '₱150', period: '/ month', features: ['Everything in Free', 'Voice recording of item, price and quantity', 'Record of purchases and total expenses, for accounting', 'Eligible for two-tier affiliate commissions while your plan is active'] },
   { id: 'premium', label: 'Premium', price: '₱1,500', period: '/ year', features: ['Everything in Free and Pro', 'My Store: record retail sales by voice or by tapping', 'Stock tracking, low-stock reminders and a buy-again list', 'Customer utang ledger, balances and partial payments', 'Daily and monthly sales and gross profit; cash and utang shown separately', 'Editable selling prices: ₱100 capital → ₱120 cash or ₱125 utang (20% + 5% of capital)', 'All future features and updates added during your paid year'] },
 ]
 const RANK = { free: 0, pro: 1, premium: 2 }
@@ -114,6 +115,7 @@ export default function SubscriptionPanel({user, onUser, requestedPlan, onReques
   </section>
 }
 export function PaymentAdmin({ user, embedded = false }) {
+  const [adminTab, setAdminTab] = useState('payments')
   const [key, setKey] = useState('')
   const [payments, setPayments] = useState([])
   const [loaded, setLoaded] = useState(false)
@@ -138,11 +140,14 @@ export function PaymentAdmin({ user, embedded = false }) {
   return <div className={`${embedded ? "bg-shopping-panel" : "bg-help-shell"} bg-payment`}>{!embedded && <HelpLink to="/">← Back to BudgetGuard</HelpLink>}<h1>Admin Payments</h1><p>Owner only. Check your GoTyme transaction history yourself. The app cannot verify a bank transfer automatically.</p>
     {user?.isPaymentAdmin === true ? <><p>Signed in as payment administrator: {user.email}</p><button type="button" disabled={busy} className="bg-primary-button" onClick={load}>{busy ? "Loading…" : "Refresh payment requests"}</button></> : <><form onSubmit={load}><label className="bg-field">Payment admin key<input type="password" value={key} onChange={e=>{setKey(e.target.value);setLoaded(false);setPayments([]);setSelected(null)}} required minLength={32} autoComplete="off" /></label><button disabled={busy} className="bg-primary-button">{busy?'Loading…':'Load payment requests'}</button></form>
     <p>The key is kept only in this page’s memory. Close the page after reviewing; do not share it with customers.</p>{loaded && <button className="bg-secondary-button" onClick={()=>{setKey('');setPayments([]);setLoaded(false);setSelected(null)}}>Lock review page</button>}</>}
+    {user?.isPaymentAdmin === true && <div className="bg-subtabs bg-subtabs-2" role="tablist" aria-label="Admin area"><button role="tab" aria-selected={adminTab==='payments'} onClick={()=>setAdminTab('payments')}>Subscriptions</button><button role="tab" aria-selected={adminTab==='affiliates'} onClick={()=>setAdminTab('affiliates')}>Affiliates & Payouts</button></div>}
+    {adminTab === 'affiliates' && user?.isPaymentAdmin === true ? <AffiliateAdmin /> : <>
     {error && <p role="alert">{error}</p>}
     {selected && <section className="bg-help-section" aria-label="Review selected payment"><h2>Review {selected.reference}</h2><p>{selected.email} · {PLANS[selected.plan]?.label || 'Pro'} · ₱{Number(selected.amount).toFixed(2)} · Payment date {String(selected.paid_on).slice(0,10)}</p>
     <label className="bg-verify"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)} /> I checked the bank record, amount, date and reference; this is not an already-used payment.</label>
     <label className="bg-field">Review note<input maxLength={300} value={note} onChange={e=>setNote(e.target.value)} placeholder="Required for rejection" /></label>
     <button disabled={!verified||busy} className="bg-primary-button" onClick={()=>review('approved')}>Approve ₱{Number(selected.amount).toFixed(2)} {PLANS[selected.plan]?.label || 'Pro'} payment</button><button disabled={!verified||busy||!note.trim()} className="bg-secondary-button" onClick={()=>review('rejected')}>Reject payment</button><button className="bg-secondary-button" onClick={()=>setSelected(null)}>Cancel review</button></section>}
     {loaded && <><h2>Recent requests (up to 100)</h2><p>Pending requests appear first. Refresh to see new submissions; no email notifications are configured.</p>{payments.length===0&&<p>No payment requests yet.</p>}<ul className="bg-payment-history">{payments.map(p=><li key={p.id}><strong>{p.status.toUpperCase()} · {PLANS[p.plan]?.label || 'Pro'} · ₱{Number(p.amount).toFixed(2)}</strong><p>{p.full_name} · {p.email}</p><p>Reference: {p.reference}</p><p>Payment date: {String(p.paid_on).slice(0,10)}</p>{p.pro_until&&<p>Access until: {date(p.pro_until)}</p>}{p.status==='pending'&&<button disabled={busy} className="bg-secondary-button" onClick={()=>{setSelected(p);setVerified(false);setNote('')}}>Review {p.reference}</button>}</li>)}</ul></>}
+    </>}
   </div>
 }

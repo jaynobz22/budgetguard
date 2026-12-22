@@ -30,7 +30,7 @@ export default function LandingPage({ onRegister, onLogin }) {
         )}
       </header>
 
-      {tab === 'home' && <ShoppingHero onRegister={onRegister} onLogin={onLogin} />}
+      {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} /><HelpFooter /></>}
 
       {tab === 'guide' && (
         <section className="py-4 bg-help-embedded" aria-label="Shopping guide">
