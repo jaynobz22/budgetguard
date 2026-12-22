@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { manualQuantity } from '../lib/number-entry.mjs'
 import ScannerModal from './ScannerModal'
 import { getActiveStore, setActiveStore, lookupPrice, savePrice } from '../lib/priceStore'
 import { playDetectBeep } from '../utils/feedbackSound'
 
 export default function ManualAdd({ onAdd, scanOnly = false }) {
   const [name, setName] = useState('')
-  const [qty, setQty] = useState(1)
+  const [qty, setQty] = useState('1')
   const [price, setPrice] = useState('')
   const [showScanner, setShowScanner] = useState(false)
   const activeStore = getActiveStore()
@@ -14,9 +15,9 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
   const handleAdd = () => {
     if (!name.trim()) return
     const unitPrice = parseFloat(price) || 0
-    onAdd(name.trim(), Math.max(1, qty), unitPrice, unit)
+    onAdd(name.trim(), manualQuantity(qty), unitPrice, unit)
     setName('')
-    setQty(1)
+    setQty('1')
     setPrice('')
     setShowScanner(false)
     setUnit('pcs')
@@ -79,7 +80,8 @@ export default function ManualAdd({ onAdd, scanOnly = false }) {
           min="1"
           aria-label="Quantity"
           value={qty}
-          onChange={e => setQty(Math.max(1, parseInt(e.target.value) || 1))}
+          onChange={e => setQty(e.target.value)}
+          onFocus={e => e.currentTarget.select()}
           className="w-full min-w-0 bg-inset border border-edge rounded-lg px-2.5 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none"
         />
         <select

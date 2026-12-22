@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNumberDraft } from '../lib/useNumberDraft'
 import { getActiveStore, setActiveStore } from '../lib/priceStore'
 
 const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
@@ -13,10 +14,12 @@ export default function BudgetGuardrail({
   activeStore,
 }) {
 
+  const budgetInput = useNumberDraft(budget, setBudget)
+  const warningInput = useNumberDraft(warningBuffer, setWarningBuffer)
   const hasBudget = budget > 0
   const pct = hasBudget ? Math.min(100, Math.max(0, (runningTotal / budget) * 100)) : 0
 
-  // Read currency/tax from localStorage (no context dependency changes)
+  // Shelf prices are the payable amounts; never add tax again.
   const stored = (() => {
     try {
       const raw = localStorage.getItem('budgetGuard')
@@ -29,11 +32,6 @@ export default function BudgetGuardrail({
   })()
 
   const symbol = CURRENCY_SYMBOLS[stored.currency] || CURRENCY_SYMBOLS.PHP
-  const taxEnabled = stored.taxEnabled === 'true'
-  const taxRate = parseFloat(stored.taxRate) || 0
-  const tax = taxEnabled ? runningTotal * (taxRate / 100) : 0
-  const checkoutTotal = taxEnabled ? runningTotal + tax : 0
-
   const [editingBudget, setEditingBudget] = useState(!hasBudget)
 
   const storePills = ['Palengke'].map((s) => (
@@ -92,15 +90,6 @@ export default function BudgetGuardrail({
         </div>
       </div>
 
-      {taxEnabled && (
-        <div className="mt-2 pt-2 border-t border-edge min-w-0">
-          <p className="text-xs text-accent-bright leading-tight">
-            Estimated Tax ({taxRate}%): {symbol}{tax.toFixed(2)} &nbsp;|&nbsp;
-            Estimated Checkout Total: {symbol}{checkoutTotal.toFixed(2)}
-          </p>
-        </div>
-      )}
-
       {/* Progress bar */}
       <div className="mt-3 mb-2 min-w-0">
         <div
@@ -125,10 +114,14 @@ export default function BudgetGuardrail({
                 <input
                   type="number"
                   min="0"
-                  value={budget || ''}
+                  step="any"
+                  inputMode="decimal"
+                  value={budgetInput.draft}
                   placeholder="Enter amount"
                   aria-label="Budget amount"
-                  onChange={(e) => setBudget(Math.max(0, parseFloat(e.target.value) || 0))}
+                  onChange={e => budgetInput.change(e.target.value)}
+                  onBlur={budgetInput.blur}
+                  onFocus={e => e.currentTarget.select()}
                   className="w-full bg-inset border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink focus:ring-2 focus:ring-accent focus:outline-none"
                 />
               </div>
@@ -137,10 +130,14 @@ export default function BudgetGuardrail({
                 <input
                   type="number"
                   min="0"
-                  value={warningBuffer || ''}
+                  step="any"
+                  inputMode="decimal"
+                  value={warningInput.draft}
                   placeholder="Optional"
                   aria-label="Warning buffer"
-                  onChange={(e) => setWarningBuffer(Math.max(0, parseFloat(e.target.value) || 0))}
+                  onChange={e => warningInput.change(e.target.value)}
+                  onBlur={warningInput.blur}
+                  onFocus={e => e.currentTarget.select()}
                   className="w-full bg-inset border border-edge rounded-lg px-2.5 py-1.5 text-xs text-ink focus:ring-2 focus:ring-accent focus:outline-none"
                 />
               </div>

@@ -1,3 +1,4 @@
+import { mergeShoppingState, shelfTotal } from './lib/number-entry.mjs'
 import { captureReferral } from './lib/referral.mjs'
 import AffiliatePanel from './components/AffiliatePanel'
 import { useState, useEffect } from 'react'
@@ -87,7 +88,7 @@ function App() {
   // Persist only while signed in, so a signed-out render cannot wipe saved data
   useEffect(() => {
     if (!sessionUser) return
-    localStorage.setItem('budgetGuard', JSON.stringify({ budget, warningBuffer, cart }))
+    mergeShoppingState(localStorage, { budget, warningBuffer, cart })
   }, [budget, warningBuffer, cart, sessionUser])
 
   const user = sessionUser
@@ -128,13 +129,7 @@ function App() {
   // Reseller estimates stay off for anyone without Premium, even if it was on before the plan ended.
   const resellerSettings = canResell ? reseller : { ...reseller, enabled: false }
 
-  const runningTotal = cart.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0)
-
-  // Ensure correct precedence: subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
-  const taxEnabled = false
-  const taxRate = 0
-  const subtotal = runningTotal
-  const totalWithTax = subtotal + (taxEnabled ? subtotal * (taxRate / 100) : 0)
+  const runningTotal = shelfTotal(cart)
 
   const hasBudget = budget > 0
   const progressColor =

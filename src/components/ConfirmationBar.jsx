@@ -11,27 +11,15 @@ export default function ConfirmationBar({ pending, onSave, onRetry }) {
   } catch {
     stored = {}
   }
-  const symbol = stored.currency === 'PHP' ? '₱' :
-    stored.currency === 'EUR' ? '€' :
-    stored.currency === 'GBP' ? '£' :
-    stored.currency === 'JPY' ? '¥' :
-    stored.currency === 'SGD' ? 'S$' :
-    stored.currency === 'AUD' ? 'A$' : 'CA$'
-  const taxEnabled = stored.taxEnabled === 'true'
-  const taxRate = parseFloat(stored.taxRate) || 0
-  const tax = taxEnabled ? pending.subtotal * (taxRate / 100) : 0
-  const total = pending.subtotal + tax
+  const symbols = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
+  const symbol = symbols[stored.currency] || symbols.PHP
+
 
   return (
     <div className="bg-inset border-b border-edge py-3 px-4 rounded-lg shadow-sm">
       <p className="text-accent-bright font-medium mb-3">
         Add "{pending.item}" x {pending.qty} {pending.unit || 'pcs'} @ {symbol}{pending.unitPrice.toFixed(2)}? Subtotal: {symbol}{pending.subtotal.toFixed(2)}
       </p>
-      {taxEnabled && (
-        <p className="text-accent-bright text-sm mb-2">
-          Estimated Tax ({taxRate}%): {symbol}{tax.toFixed(2)} &nbsp;|&nbsp; Estimated Checkout Total: {symbol}{total.toFixed(2)}
-        </p>
-      )}
       <div className="flex gap-3 flex-col sm:flex-row">
         <button
           onClick={onSave}

@@ -94,7 +94,7 @@ const faqs = [
   ['Where is my cart stored?', 'Your cart, budget and settings are saved in this browser, not as a cross-device account backup. Logging out does not erase all shopping data. Clearing site data can remove it; avoid shared devices.'],
   ['Why does scanning fail?', 'Use the Scan tab and Scan Barcode, allow camera access and use good lighting. Check browser camera permissions. If scanning is unavailable, use Manual Add in Cart.'],
   ['Why does voice input fail?', 'Voice-to-Cart needs Pro or Premium, microphone permission and browser speech recognition support. Recognition can be inaccurate. Check every added item and price, or use Manual Add.'],
-  ['Does the currency setting convert prices?', 'No exchange-rate conversion is implemented. Shopping totals use the numbers you enter, and some displays still show PHP. Use PHP for consistent results. Tax settings are not reliably applied to every total; check taxes on the receipt.'],
+  ['Does the currency setting convert prices?', 'No exchange-rate conversion is implemented. Shopping totals use the numbers you enter, and some displays still show PHP. Use PHP for consistent results. BudgetGuard uses shelf prices × quantity and does not add VAT again.'],
   ['How do I renew or cancel Pro or Premium?', 'Each approved ₱150 Pro payment adds one calendar month and each approved ₱1,500 Premium payment adds one year. Renew manually through Account > Plans; early renewals extend the current expiry. To stop, do not pay for the next period. Premium starts when confirmed; unused Pro days are not added to it. Existing paid access lasts until its expiry, then returns to Free. No automatic deductions or in-app bank cancellation are needed.'],
   ['How do I remove or correct an item?', 'In Cart use +1, -1, ×10 or Delete. To change a name or unit price, delete the item and add it again. Clear Cart removes the current list after confirmation.'],
 ]
@@ -152,7 +152,7 @@ export function Guide() {
       </ol>
       <OfflineHelp />
       <Section title="Important before checkout">
-        <p>Use PHP for consistent displays. Currency preferences do not convert prices, and tax preferences are not consistently included in totals. Keep your receipt and check promotions, fees and weighed goods at the cashier.</p>
+        <p>Use PHP for consistent displays. Currency preferences do not convert prices. Shopping totals use shelf prices × quantity; BudgetGuard does not add VAT or classify item taxes. Keep your receipt and check promotions, fees and weighed goods at the cashier.</p>
       </Section>
     </>
   )
