@@ -1,3 +1,5 @@
+import VoiceMode from './VoiceMode'
+import { SINGLE_COMMAND_MS, shouldStopVoice } from '../lib/voice-session.mjs'
 import { useState, useEffect, useRef } from 'react'
 import { parseSpeechBatch } from '../utils/parseSpeech'
 import { isBuddySpeaking, playDetectBeep } from '../utils/feedbackSound'
@@ -10,6 +12,9 @@ function savedSymbol() {
 }
 
 export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgrade }) {
+  const [mode, setMode] = useState('single')
+  const sessionRef = useRef(null)
+  const finish = () => { wantedRef.current = false; clearTimeout(timerRef.current); clearTimeout(unclearRef.current); clearTimeout(sessionRef.current); recognitionRef.current?.abort(); setListening(false) }
   const online = useOnlineStatus()
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
@@ -39,6 +44,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
     if (!heard) return
     pendingRef.current = ''
     setError('')
+    if (mode === 'single') finish()
     say(unclearReply(heard))
   }
   const armUnclear = () => { clearTimeout(unclearRef.current); unclearRef.current = setTimeout(askAgain, UNCLEAR_AFTER_MS) }
@@ -50,6 +56,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
     if (wantedRef.current && !unfinished) playDetectBeep('stop')
     wantedRef.current = false
     clearTimeout(timerRef.current)
+    clearTimeout(sessionRef.current)
     clearTimeout(unclearRef.current)
     recognitionRef.current?.stop()
     setListening(false)
@@ -66,6 +73,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
     return () => {
       wantedRef.current = false
       clearTimeout(timerRef.current)
+    clearTimeout(sessionRef.current)
       clearTimeout(unclearRef.current)
       const recognition = recognitionRef.current
       if (recognition) {
@@ -107,9 +115,10 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
       recognition.interimResults = true
       const handled = new Set()
       recognition.onresult = event => {
-        if (recognitionRef.current !== recognition) return
+        if (recognitionRef.current !== recognition || !wantedRef.current) return
         if (pendingRef.current) armUnclear() // still talking: keep waiting
         for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (!wantedRef.current) break
           const result = event.results[i]
           const spoken = result[0].transcript
           setTranscript(spoken)
@@ -124,15 +133,18 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
             if (parsed.action === 'undo') removed = callbacksRef.current.onUndo?.() !== false
             else callbacksRef.current.onAddItem?.(parsed.item, parsed.qty, parsed.unitPrice, parsed.unit)
           }
+          if (shouldStopVoice(mode, batch.actions.length > 0)) { pendingRef.current = ''; finish() }
           // The buddy answers with a pop-up and its own beep once the items are in the cart
           say(cartVoiceReply(batch.actions, { symbol: savedSymbol(), removed }))
-          if (batch.pending) armUnclear()
+          if (wantedRef.current && batch.pending) armUnclear()
           else clearTimeout(unclearRef.current)
+          if (!wantedRef.current) break
         }
       }
       recognition.onerror = event => {
         if (!wantedRef.current || event.error === 'no-speech') return
         wantedRef.current = false
+        clearTimeout(sessionRef.current)
         clearTimeout(unclearRef.current)
         pendingRef.current = ''
         setListening(false)
@@ -153,6 +165,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
       }
     }
     begin()
+    if (mode === 'single' && wantedRef.current) sessionRef.current = setTimeout(() => { const heard = pendingRef.current; pendingRef.current = ''; finish(); say(unclearReply(heard)) }, SINGLE_COMMAND_MS)
   }
 
   const closeUpgrade = () => setShowUpgrade(false)
@@ -235,6 +248,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
         <p className="bg-mic-label" aria-live="polite">{listening ? 'Listening… tap to stop' : 'Tap the mic to speak'}</p>
       </div>
 
+      <VoiceMode mode={mode} onChange={setMode} disabled={listening} />
       <BuddyVoiceToggle />
 
       {/* Transcript */}
@@ -246,7 +260,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
 
       <details className="bg-voice-help">
         <summary>Voice tips & offline help</summary>
-      <p className="text-xs text-soft">Tap the Mic once and wait for the beep, say each item with its quantity and price, then tap the Mic again to stop. “Gets Ko Boss!” with a rising beep means the item is in your cart; “Paki-ulit Boss” with two low beeps means say it again. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
+      <p className="text-xs text-soft">Tap the Mic and wait for the beep, then say your item, quantity and price. Isang Utos stops after one understood command; tap again for the next command. Tuloy-tuloy keeps listening until you tap Stop. “Gets Ko Boss!” with a rising beep means the item is in your cart; “Paki-ulit Boss” with two low beeps means say it again. Use “tapos” or “next” between items. In Isang Utos, unclear speech or no command stops the mic and asks you to try again. Review every entry.</p>
       <p className="text-xs text-soft">Voice creates text for your cart; this app does not save an audio recording. Leaving Cart or hiding the page stops the mic.</p>
       <OfflineHelp />
       </details>

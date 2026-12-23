@@ -1,3 +1,4 @@
+import QuickShareQR from './QuickShareQR'
 import React, { useState } from 'react'
 import ShoppingHero from './ShoppingHero'
 import { LandingTabs } from './BottomTabs'
@@ -31,6 +32,8 @@ export default function LandingPage({ onRegister, onLogin }) {
         </div>
         <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">Your Smart Shopping &amp; Business Buddy</p>
       </header>
+
+      <QuickShareQR onLogin={onLogin} />
 
       {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} />
         <aside className="bg-landing-taste" aria-label="SMART AI Free Taste">

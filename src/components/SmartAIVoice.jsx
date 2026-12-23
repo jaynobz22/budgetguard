@@ -1,3 +1,5 @@
+import VoiceMode from './VoiceMode'
+import { SINGLE_COMMAND_MS } from '../lib/voice-session.mjs'
 import { useEffect, useRef, useState } from 'react'
 import { smartAiApi, blobBase64 } from '../lib/smartAi'
 import { playDetectBeep } from '../utils/feedbackSound'
@@ -6,6 +8,8 @@ import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
 import { aiVoiceReply, failReply, unclearReply } from '../lib/buddyReply.mjs'
 
 export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage, onBeforeStart }) {
+  const [voiceMode, setVoiceMode] = useState('single')
+  const silence = useRef(null)
   const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
   const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
@@ -14,8 +18,11 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
   const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null)
 
   const cleanup = () => {
-    clearTimeout(timeout.current); stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
-    recognition.current?.abort(); recognition.current = null; recorder.current = null; audio.current = null
+    clearTimeout(silence.current); clearTimeout(timeout.current); stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
+    recognition.current?.abort(); recognition.current = null;
+    const current = recorder.current
+    if (current) { current.onstop = null; current.ondataavailable = null; if (current.state !== 'inactive') current.stop() }
+    recorder.current = null; audio.current = null
     setListening(false); wanted.current = false
   }
   useEffect(() => {
@@ -55,13 +62,15 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
   }
 
   const start = async () => {
+    if (wanted.current || busy) return
     if (!allowed) { setUpgrade(true); return }
     if (onBeforeStart?.() === false) return
     if (!navigator.onLine) { setError('AI voice needs internet. Nothing was recorded.'); return }
     setError(''); setNotice(''); setTranscript(''); words.current = ''; chunks.current = []; audio.current = null
     requestId.current = crypto.randomUUID(); wanted.current = true
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      if (!wanted.current) { cleanup(); return }
       playDetectBeep('start'); setListening(true)
       if (window.MediaRecorder) {
         const current = new MediaRecorder(stream.current); recorder.current = current
@@ -77,19 +86,23 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
       if (Recognition) {
         const current = new Recognition(); recognition.current = current
         current.lang = lang; current.continuous = true; current.interimResults = true
+        const handled = new Set()
         current.onresult = event => {
+          if (!wanted.current) return
+          clearTimeout(silence.current)
           let interim = ''
           for (let i = event.resultIndex; i < event.results.length; i++) {
             const text = event.results[i][0].transcript
-            if (event.results[i].isFinal) words.current += ` ${text}`; else interim += ` ${text}`
+            if (event.results[i].isFinal) { if (!handled.has(i)) { handled.add(i); words.current += ` ${text}` } } else interim += ` ${text}`
           }
           setTranscript(`${words.current} ${interim}`.trim())
+          if (voiceMode === 'single' && words.current.trim() && !interim.trim()) silence.current = setTimeout(stop, 800)
         }
         current.onerror = event => { if (event.error !== 'no-speech' && !recorder.current) setError('Speech transcription stopped. You can still try again.') }
         try { current.start() } catch { current.abort() }
       }
       if (!recorder.current && !Recognition) throw new Error('This browser supports neither AI audio nor speech transcription.')
-      timeout.current = setTimeout(stop, 60000)
+      timeout.current = setTimeout(stop, voiceMode === 'single' ? SINGLE_COMMAND_MS : 60000)
     } catch (e) { cleanup(); setBusy(false); setError(e.message || 'Microphone unavailable. Check permission and try again.') }
   }
 
@@ -107,11 +120,12 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
       </button>
       <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? 'Listening… tap to stop and send' : 'Tap AI Mic and speak naturally'}</p>
     </div>
+    <VoiceMode mode={voiceMode} onChange={setVoiceMode} disabled={listening || busy} />
     <BuddyVoiceToggle />
     {transcript && <p className="bg-store-heard">“{transcript}”</p>}
     {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
     <details className="bg-voice-help"><summary>AI voice tips & privacy</summary>
-    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Audio or its transcript is sent to Gemini only when you stop. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
+    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Isang Utos automatically stops after your spoken phrase and sends it to Gemini. If transcription is unavailable, tap Stop to send, or it stops after 12 seconds. Tuloy-tuloy allows up to 60 seconds and sends when you stop. Audio or its transcript is sent only after recording stops. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
     <BuddyReply reply={reply} />
     <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />
   </section>

@@ -1,3 +1,4 @@
+import VoiceMode from './VoiceMode'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { lineTotal, stockState, statementText } from '../../store/rules.mjs'
 import { parseStoreSpeech } from '../../store/speech.mjs'
@@ -124,6 +125,7 @@ function CustomerCard({ customer, today, busy, onPay }) {
 // Cart > My Store: dictate sales and utang, watch stock, and see the day's sales and profit.
 export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, aiAllowed, onAiUpgrade, onUsage }) {
   const [data, setData] = useState(null)
+  const [voiceMode, setVoiceMode] = useState('single')
   const [tab, setTab] = useState('voice')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -153,7 +155,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
   // Everything said in this recording is read again each time, so a corrected phrase replaces the earlier guess.
   const [reply, say] = useBuddy()
   const mic = useDictation({
-    lang,
+    lang, mode: voiceMode,
     onUnclear: heard => say(unclearReply(heard, '', 'store')),
     onText: text => {
       const said = parseStoreSpeech(text, items, customers)
@@ -296,7 +298,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
           <div className="bg-store-langs">
             {['fil-PH', 'en-PH'].map(l => <button key={l} type="button" disabled={mic.listening} aria-pressed={lang === l} onClick={() => setLang(l)}>{l === 'fil-PH' ? 'Tagalog' : 'English'}</button>)}
           </div>
-          <BuddyVoiceToggle />
+          <VoiceMode mode={voiceMode} onChange={setVoiceMode} disabled={mic.listening} /><BuddyVoiceToggle />
           {mic.transcript && <p className="bg-store-heard">“{mic.transcript}”</p>}
           {mic.error && <p role="status">{mic.error}</p>}
           {more && <p role="status">One sale or utang at a time. Save this one first, then tap the mic again for the next.</p>}

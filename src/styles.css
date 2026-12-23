@@ -359,3 +359,7 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 @media (prefers-reduced-motion: reduce) { .bg-buddy { animation: none; } }
 .bg-buddy-voice { align-self: center; display: block; margin: 0 auto; min-height: 36px; padding: 6px 14px; border: 1px solid var(--bg-line); border-radius: 999px; background: var(--bg-surface); color: var(--bg-ink); font-size: 12px; font-weight: 600; }
 .bg-buddy-voice[aria-checked="true"] b { color: #15803d; }
+
+.bg-quick-share { width: 100%; margin: 10px 0; }
+.bg-quick-dialog { text-align: center; }
+.bg-quick-dialog .bg-aff-qr { width: min(300px, 100%); height: auto; margin: 12px auto; image-rendering: pixelated; }
