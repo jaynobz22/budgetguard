@@ -3,6 +3,7 @@ import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, canUse, PLANS } from './payments/rules.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
+import { handleAi, handleCart } from './ai/server.mjs';
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer))
@@ -40,7 +41,7 @@ async function readJson(request) {
   }
 }
 
-export default {
+const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -79,7 +80,9 @@ export default {
       if (!token) return null;
       try {
         const rows = await sql`
-          SELECT u.*
+          SELECT u.*,
+            (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=u.id AND a.status='completed') AS trial_ai_uses,
+            (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=u.id AND a.status='completed' AND a.usage_date=(NOW() AT TIME ZONE 'Asia/Manila')::date) AS daily_ai_uses
           FROM bg_sessions s
           JOIN bg_users u ON u.id = s.user_id
           WHERE s.token = ${token} AND s.expires_at > NOW()
@@ -92,6 +95,23 @@ export default {
         return null;
       }
     };
+
+    if (pathname === '/api/cart' || pathname === '/api/ai/scan' || pathname === '/api/ai/voice') {
+      try {
+        const user = await getSessionUser();
+        if (!user) return Response.json({ error: 'Please log in again.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+        if (pathname === '/api/cart') return await handleCart(request, sql, user);
+        const internal = async (path, body, token) => {
+          const response = await worker.fetch(new Request(new URL(path, request.url), {
+            method: 'POST', headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+          }), env, ctx);
+          return { ok: response.ok, status: response.status, data: await response.json().catch(() => ({})) };
+        };
+        return await handleAi(request, env, ctx, sql, user, getToken(), internal);
+      } catch {
+        return Response.json({ error: 'SMART AI could not complete the request. Please refresh before trying again.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
 
     if (pathname === '/api/affiliate' || pathname.startsWith('/api/affiliate/') || pathname.startsWith('/api/admin/affiliates') || pathname.startsWith('/api/admin/affiliate-payouts')) {
       const json = (data, status = 200) => Response.json(data, {status,headers:{'Cache-Control':'no-store'}});
@@ -113,7 +133,7 @@ export default {
           const commissions = await sql`SELECT id,level,plan,amount::float8,created_at FROM bg_affiliate_commissions WHERE beneficiary_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ${offset}`;
           const payouts = await sql`SELECT id,amount::float8,recipient_name,status,reference,review_note,created_at,reviewed_at FROM bg_affiliate_payouts WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ${offset}`;
           const [pending] = await sql`SELECT id,amount::float8 FROM bg_affiliate_payouts WHERE user_id=${user.id} AND status='pending'`;
-          return json({summary:{...summary,available:Math.max(0,Math.round((summary.earned-summary.reserved-summary.paid)*100)/100)},eligible:user.plan!=='free',eligiblePremium:user.plan==='premium',commissions:commissions.slice(0,50),payouts:payouts.slice(0,50),pending,page,hasMore:commissions.length>50 || payouts.length>50});
+          return json({summary:{...summary,available:Math.max(0,Math.round((summary.earned-summary.reserved-summary.paid)*100)/100)},eligible:user.basePlan!=='free'||user.plan==='smart_ai',eligiblePremium:user.basePlan==='premium'||user.plan==='smart_ai',commissions:commissions.slice(0,50),payouts:payouts.slice(0,50),pending,page,hasMore:commissions.length>50 || payouts.length>50});
         }
         if (pathname === '/api/affiliate/payouts' && request.method === 'POST') {
           let input; try { input=payoutInput(await readJson(request)); } catch(e) { return json({error:e.message},400); }
@@ -130,8 +150,8 @@ export default {
             (SELECT COUNT(*)::int FROM bg_users WHERE sponsor_id=u.id) AS direct_count,
             (SELECT COUNT(*)::int FROM bg_users b JOIN bg_users d ON b.sponsor_id=d.id WHERE d.sponsor_id=u.id) AS second_count,
             COALESCE((SELECT SUM(amount) FROM bg_affiliate_commissions WHERE beneficiary_id=u.id),0)::float8 AS earned,
-            COALESCE(u.pro_until>NOW() OR u.premium_until>NOW(),FALSE) AS eligible,
-            COALESCE(u.premium_until>NOW(),FALSE) AS "eligiblePremium"
+            COALESCE(u.pro_until>NOW() OR u.premium_until>NOW() OR u.smart_ai_until>NOW(),FALSE) AS eligible,
+            COALESCE(u.premium_until>NOW() OR u.smart_ai_until>NOW(),FALSE) AS "eligiblePremium"
             FROM bg_users u WHERE EXISTS(SELECT 1 FROM bg_users WHERE sponsor_id=u.id) ORDER BY u.full_name,u.id LIMIT 51 OFFSET ${offset}`;
           return json({affiliates:rows.slice(0,50),hasMore:rows.length>50,page});
         }
@@ -173,19 +193,23 @@ export default {
         }
         if (pathname === '/api/subscription' && request.method === 'GET') {
           const rows = await sql`SELECT * FROM bg_payments WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 30`;
-          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'pro', reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
+          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'pro', billing_period: p.billing_period || (p.plan === 'pro' ? 'month' : 'year'), reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
           return json({ user, payments, plans: PLANS });
         }
         if (pathname === '/api/subscription' && request.method === 'POST') {
           let input;
           try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }
-          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.plan}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, amount`;
+          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan, billing_period) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.plan}, ${input.billingPeriod}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, billing_period, amount`;
           if (!rows.length) return json({ error: 'A request is already pending or this reference was already submitted. Check your payment history or contact support.' }, 409);
           return json({ payment: rows[0] }, 201);
         }
         if (pathname === '/api/admin/payments' && request.method === 'GET') {
           const payments = await sql`SELECT p.*, u.email, u.full_name FROM bg_payments p JOIN bg_users u ON u.id = p.user_id ORDER BY (p.status = 'pending') DESC, p.created_at DESC LIMIT 100`;
-          return json({ payments });
+          const [totals] = await sql`SELECT COALESCE((SELECT SUM(amount) FROM bg_payments WHERE status='approved'),0)::float8 AS revenue,
+            (SELECT COUNT(*)::int FROM bg_ai_actions WHERE status='completed') AS actions`;
+          const revenue = Number(totals.revenue) || 0, aiActions = Number(totals.actions) || 0;
+          const estimatedAiCost = Math.round(aiActions * 0.015 * 100) / 100;
+          return json({ payments, summary: { approvedRevenue: revenue, aiActions, estimatedAiCost, estimatedNet: Math.round((revenue - estimatedAiCost) * 100) / 100 } });
         }
         const match = pathname.match(/^\/api\/admin\/payments\/([a-f0-9-]{36})$/);
         if (match && request.method === 'PATCH') {
@@ -194,19 +218,21 @@ export default {
           const note = typeof body.note === 'string' ? body.note.trim().slice(0,300) : '';
           if (body.status === 'rejected' && !note) return json({ error: 'Please explain why this request is rejected.' }, 400);
           // Lock the user then the payment; one atomic statement grants the paid period only once.
-          // Pro adds one month after any current Pro or Premium access; Premium adds one year.
+          // Pro adds one month; Premium and yearly-only SMART AI each add one year.
           const rows = body.status === 'approved' ? await sql`
             WITH locked_user AS MATERIALIZED (
-              SELECT u.id, u.pro_until, u.premium_until FROM bg_users u JOIN bg_payments p ON p.user_id = u.id WHERE p.id = ${match[1]} FOR UPDATE OF u
+              SELECT u.id, u.pro_until, u.premium_until, u.smart_ai_until FROM bg_users u JOIN bg_payments p ON p.user_id = u.id WHERE p.id = ${match[1]} FOR UPDATE OF u
             ), verified AS (
               UPDATE bg_payments p SET status = 'approved', review_note = ${note},
-                pro_until = CASE WHEN p.plan = 'premium' THEN GREATEST(NOW(), lu.premium_until) + INTERVAL '1 year'
+                pro_until = CASE WHEN p.plan = 'smart_ai' THEN GREATEST(NOW(), lu.smart_ai_until) + INTERVAL '1 year'
+                  WHEN p.plan = 'premium' THEN GREATEST(NOW(), lu.premium_until) + INTERVAL '1 year'
                   ELSE GREATEST(NOW(), lu.pro_until, lu.premium_until) + INTERVAL '1 month' END, updated_at = NOW()
               FROM locked_user lu WHERE p.id = ${match[1]} AND p.user_id = lu.id AND p.status = 'pending' RETURNING p.*
             ), granted AS (
               UPDATE bg_users u SET
+                smart_ai_until = CASE WHEN v.plan = 'smart_ai' THEN v.pro_until ELSE u.smart_ai_until END,
                 premium_until = CASE WHEN v.plan = 'premium' THEN v.pro_until ELSE u.premium_until END,
-                pro_until = CASE WHEN v.plan = 'premium' THEN u.pro_until ELSE v.pro_until END,
+                pro_until = CASE WHEN v.plan = 'pro' THEN v.pro_until ELSE u.pro_until END,
                 plan = 'paid'
               FROM verified v WHERE u.id = v.user_id RETURNING u.id
             ) SELECT v.* FROM verified v JOIN granted g ON g.id = v.user_id
@@ -463,15 +489,15 @@ export default {
         const salt = randomHex(16);
         const digest = await hashPassword(password, salt);
         const passwordHash = `${salt}:${digest}`;
-        const userPlan = 'free'; // Only a verified payment may grant Pro.
+        const userPlan = 'free'; // Paid access still requires approval; the separate trial timestamps grant AI only.
 
         const inserted = await sql`
-          INSERT INTO bg_users (full_name, email, password_hash, plan, sponsor_id)
+          INSERT INTO bg_users (full_name, email, password_hash, plan, sponsor_id, smart_ai_trial_started_at, smart_ai_trial_expires_at)
           VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan},
             CASE WHEN ${cleanEmail}='jdabblogger@gmail.com' THEN NULL ELSE COALESCE(
               (SELECT id FROM bg_users WHERE referral_code = ${referralCode(body.referralCode)}),
               (SELECT id FROM bg_users WHERE LOWER(TRIM(email))='jdabblogger@gmail.com')
-            ) END)
+            ) END, NOW(), NOW() + INTERVAL '3 days')
           RETURNING *
         `;
         const newUser = inserted[0];
@@ -700,3 +726,5 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
+
+export default worker;

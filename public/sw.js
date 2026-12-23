@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetguard-v9-pass-up';
+const CACHE_NAME = 'budgetguard-v10-smart-ai';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

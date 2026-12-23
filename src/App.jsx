@@ -1,7 +1,7 @@
 import { mergeShoppingState, shelfTotal } from './lib/number-entry.mjs'
 import { captureReferral } from './lib/referral.mjs'
 import AffiliatePanel from './components/AffiliatePanel'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import BudgetGuardHeader from './components/Header'
 import BudgetGuardrail from './components/BudgetGuardrail'
 import VoiceInput from './components/VoiceInput'
@@ -10,6 +10,9 @@ import ManualAdd from './components/ManualAdd'
 import CartList from './components/CartList'
 import ConfirmationBar from './components/ConfirmationBar'
 import LandingPage from './components/LandingPage'
+import SmartAIBanner from './components/SmartAIBanner'
+import SmartAIScanner from './components/SmartAIScanner'
+import SmartAIVoice from './components/SmartAIVoice'
 import AuthView from './components/AuthView'
 import BottomTabs from './components/BottomTabs'
 import HelpPages, { HelpSubTabs, LegalSubTabs, useHelpPath, HelpFooter } from './components/HelpPages'
@@ -58,6 +61,8 @@ function App() {
   const [pending, setPending] = useState(null)
   const [requestedPlan, setRequestedPlan] = useState(null)
   const [confirming, setConfirming] = useState(false)
+  const [cartSynced, setCartSynced] = useState(false)
+  const syncTimer = useRef(null)
 
   // Load saved state from localStorage
   useEffect(() => {
@@ -92,6 +97,39 @@ function App() {
   }, [budget, warningBuffer, cart, sessionUser])
 
   const user = sessionUser
+  const refreshSession = async () => {
+    try { const refreshed = await authStore.refreshSession(); if (refreshed) setSessionUser(refreshed) } catch {}
+  }
+  // The signed-in cart also lives in Neon so AI and manual items survive a device change.
+  useEffect(() => {
+    let cancelled = false; setCartSynced(false)
+    if (!sessionUser) return
+    const token = localStorage.getItem('budgetGuard_token') || ''
+    fetch('/api/cart', { cache: 'no-store', headers: { authorization: `Bearer ${token}` } })
+      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Cart unavailable'); return data })
+      .then(data => {
+        if (cancelled) return
+        setCart(local => {
+          const merged = new Map((data.items || []).map(item => {
+            const unitPrice = Number(item.unitPrice ?? item.price) || 0
+            return [item.id, { ...item, unitPrice, subtotal: Math.round(Number(item.qty) * unitPrice * 100) / 100, fromServer: true }]
+          }))
+          local.forEach(item => merged.set(item.id, item))
+          return [...merged.values()]
+        }); setCartSynced(true)
+      }).catch(() => { if (!cancelled) setCartSynced(false) })
+    return () => { cancelled = true }
+  }, [sessionUser?.email])
+  useEffect(() => {
+    if (!sessionUser || !cartSynced) return
+    const token = localStorage.getItem('budgetGuard_token') || ''
+    clearTimeout(syncTimer.current)
+    syncTimer.current = setTimeout(() => {
+      const items = cart.filter(i => i.id && i.name && Number(i.qty) > 0 && Number(i.unitPrice ?? i.price) >= 0).map(i => ({ id: i.id, name: i.name, qty: Number(i.qty), price: Number(i.unitPrice ?? i.price), unit: i.unit || 'pcs' }))
+      fetch('/api/cart', { method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ items }) }).catch(() => {})
+    }, 350)
+    return () => clearTimeout(syncTimer.current)
+  }, [cart, sessionUser?.email, cartSynced])
 
   if (helpPath === '/payment-admin') return <PaymentAdmin user={user} />
 
@@ -119,6 +157,7 @@ function App() {
   const canHistory = canUse(user.plan, 'history')
   const canResell = canUse(user.plan, 'reseller')
   const canStore = canUse(user.plan, 'store')
+  const aiAllowed = canUse(user.plan, 'ai_voice')
   const inStore = activeTab === 'cart' && cartMode === 'store'
   // Items running low in the store go back on the shopping list at their last capital price.
   const restock = list => {
@@ -196,6 +235,7 @@ function App() {
     <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <BudgetGuardHeader />
       <OfflineNotice />
+      <SmartAIBanner user={user} onUpgrade={() => upgrade('smart_ai')} />
 
       {activeTab === 'account' && (
         <section aria-label="Account settings">
@@ -231,7 +271,7 @@ function App() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${canVoice ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-                    {user.plan === 'premium' ? 'PREMIUM' : user.plan === 'pro' ? 'PRO' : 'FREE'}
+                    {user.plan === 'smart_ai' ? 'SMART AI' : user.plan === 'smart_ai_trial' ? 'AI FREE TASTE' : user.plan === 'premium' ? 'PREMIUM' : user.plan === 'pro' ? 'PRO' : 'FREE'}
                   </span>
                   <button
                     type="button"
@@ -264,7 +304,7 @@ function App() {
         <button type="button" role="tab" aria-selected={cartMode === 'shop'} onClick={() => setCartMode('shop')}>Shopping</button>
         <button type="button" role="tab" aria-selected={cartMode === 'store'} onClick={() => setCartMode('store')}>My Store</button>
       </div>}
-      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('premium')} onRestock={restock} />}
+      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('premium')} onRestock={restock} aiAllowed={aiAllowed} onAiUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} />}
 
       {activeTab === 'cart' && cartMode === 'shop' && <>
       <BudgetGuardrail
@@ -282,7 +322,12 @@ function App() {
       <div className="container mx-auto px-4 py-6">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
-            <VoiceInput onAddItem={addItem} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />
+            {aiAllowed
+              ? <SmartAIVoice allowed mode="cart" onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
+              : <VoiceInput onAddItem={addItem} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />}
+            <SmartAIScanner allowed={canUse(user.plan, 'ai_camera')} canStore={canStore} reseller={reseller}
+              onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession}
+              onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
             <ManualAdd onAdd={addItem} />
           </div>
 

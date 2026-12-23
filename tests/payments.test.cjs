@@ -17,12 +17,13 @@ before(async()=> {
  await db.exec(`ALTER TABLE bg_users ADD COLUMN pro_until TIMESTAMPTZ; CREATE TABLE bg_payments (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES bg_users(id), reference VARCHAR(80) NOT NULL UNIQUE, paid_on DATE NOT NULL, amount NUMERIC(10,2) NOT NULL DEFAULT 150 CHECK (amount = 150), status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), review_note VARCHAR(300) NOT NULL DEFAULT '', pro_until TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());`);
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
+ await db.exec(fs.readFileSync('ai/setup.sql','utf8'));
  await db.exec(fs.readFileSync('affiliates/setup.sql','utf8'));
  await db.exec(`ALTER TABLE bg_users ADD COLUMN is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE;`);
  await db.exec(`INSERT INTO bg_users(full_name,email,plan) VALUES ('Shopper','shopper@example.test','paid'),('Other','other@example.test','free'); INSERT INTO bg_users(full_name,email,plan) VALUES ('Store owner','store@example.test','free'); INSERT INTO bg_sessions(token,user_id) VALUES ('shopper-token',1),('other-token',2),('store-token',3);`);
  globalThis.__paymentTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('payments/rules.mjs')).href);
- const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href)).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href));
+ const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href)).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href)).replace("'./ai/server.mjs'",JSON.stringify(pathToFileURL(path.resolve('ai/server.mjs')).href));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__paymentTestSql;});
@@ -52,14 +53,15 @@ test('the server sets the amount from the chosen plan and rejects unknown plans'
  for (const plan of ['free','gold','',null,1]) assert.throws(()=>rules.paymentInput({plan,reference:'ABC-123',paidOn:'2026-12-21'},now));
 });
 test('payment reference and real, non-future payment date are validated',()=>{
- assert.deepEqual(rules.paymentInput({reference:' abc-123 ',paidOn:'2026-12-21'},new Date('2026-12-21T09:45:00Z')),{plan:'pro',amount:150,reference:'ABC-123',paidOn:'2026-12-21'});
+ assert.deepEqual(rules.paymentInput({reference:' abc-123 ',paidOn:'2026-12-21'},new Date('2026-12-21T09:45:00Z')),{plan:'pro',billingPeriod:'month',amount:150,reference:'ABC-123',paidOn:'2026-12-21'});
  for (const input of [{reference:'x',paidOn:'2026-12-21'},{reference:'ABC123',paidOn:'2026-02-30'},{reference:'ABC123',paidOn:'2027-01-01'},null]) assert.throws(()=>rules.paymentInput(input,new Date('2026-12-21T09:45:00Z')));
 });
-test('clients cannot self-upgrade and new registrations always start Free',async()=>{
+test('clients cannot self-upgrade and new registrations start Free with an AI-only trial',async()=>{
  assert.equal((await call('/api/auth/plan',{method:'PATCH',body:{plan:'paid'}})).status,403);
  const result=await call('/api/auth/register',{method:'POST',body:{fullName:'New user',email:'new@example.test',password:'test-password-only',plan:'paid'}});
- assert.equal(result.status,200); assert.equal(result.data.user.plan,'free');
- assert.equal((await call('/api/auth/me')).data.user.plan,'free');
+ assert.equal(result.status,200); assert.equal(result.data.user.plan,'smart_ai_trial'); assert.equal(result.data.user.basePlan,'free');
+ assert.equal(result.data.user.canStore,undefined); assert.equal(result.data.user.trialUsesRemaining,25);
+ const me=(await call('/api/auth/me',{token:result.data.token})).data.user; assert.equal(me.plan,'smart_ai_trial'); assert.equal(me.basePlan,'free');
 });
 test('payment records require sign-in, owner requests require secret, readiness fails closed',async()=>{
  assert.equal((await call('/api/subscription',{token:'bad'})).status,401);

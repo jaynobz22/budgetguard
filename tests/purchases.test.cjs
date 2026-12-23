@@ -17,11 +17,12 @@ before(async()=> {
  const {PGlite}=await import('@electric-sql/pglite'); db=new PGlite();
  await db.exec(`CREATE TABLE bg_users(id SERIAL PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, password_hash TEXT, plan TEXT, created_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE bg_sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES bg_users(id), expires_at TIMESTAMPTZ DEFAULT NOW()+INTERVAL '7 days');`);
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
+ await db.exec(fs.readFileSync('ai/setup.sql','utf8'));
  await db.exec(fs.readFileSync('purchases/setup.sql','utf8'));
  await db.exec(`INSERT INTO bg_users(full_name,email,plan,pro_until) VALUES ('Pro','pro@example.test','paid',NOW()+INTERVAL '20 days'),('Pro Two','pro2@example.test','paid',NOW()+INTERVAL '20 days'),('Free','free@example.test','paid',NULL); INSERT INTO bg_sessions(token,user_id) VALUES ('pro-token',1),('pro2-token',2),('free-token',3);`);
  globalThis.__purchaseTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('purchases/rules.mjs')).href);
- const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__purchaseTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href));
+ const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__purchaseTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href)).replace("'./ai/server.mjs'",href('ai/server.mjs'));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__purchaseTestSql;});

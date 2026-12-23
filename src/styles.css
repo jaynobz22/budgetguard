@@ -279,3 +279,41 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-payment-history p { overflow-wrap: anywhere; }
 
 .bg-payment a.bg-primary-button { color: var(--bg-on-action); text-decoration: none; }
+
+/* SMART AI: same rose/cream shell; green is reserved for successful saves and the mic. */
+.bg-ai-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 11px 12px; border: 1px solid #e8b4c0; border-radius: 14px; background: linear-gradient(110deg, #fff7f5, #ffe9ef); }
+.bg-ai-banner div { min-width: 0; }
+.bg-ai-banner strong, .bg-ai-banner span { display: block; }
+.bg-ai-banner strong { color: var(--bg-primary); font-size: 13px; }
+.bg-ai-banner span { margin-top: 2px; color: var(--bg-ink); font-size: 11px; }
+.bg-ai-banner button { flex: 0 0 auto; min-height: 38px; padding: 7px 10px; border: 0; border-radius: 10px; background: var(--bg-action); color: var(--bg-on-action); font-size: 11px; font-weight: 800; }
+.bg-ai-panel, .bg-ai-voice { margin: 14px 0; padding: 16px; border: 1px solid var(--bg-line); border-radius: 18px; background: var(--bg-surface); box-shadow: 0 8px 26px rgba(75, 24, 43, .06); }
+.bg-ai-panel h2 { margin: 0; color: var(--bg-ink); font-size: 18px; }
+.bg-ai-panel > p, .bg-ai-voice > p { color: var(--bg-muted); font-size: 12px; line-height: 1.55; }
+.bg-ai-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.bg-ai-heading > span { padding: 3px 7px; border-radius: 99px; background: var(--bg-soft); color: var(--bg-primary); font-size: 10px; font-weight: 800; }
+.bg-ai-kicker { margin: 0 0 3px; color: var(--bg-primary); font-size: 10px; font-weight: 900; letter-spacing: .13em; }
+.bg-ai-camera-backdrop { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; padding: 12px; background: rgba(30, 12, 20, .72); }
+.bg-ai-camera { position: relative; width: min(100%, 440px); max-height: 94vh; overflow-y: auto; padding: 18px; border-radius: 20px; background: var(--bg-surface); color: var(--bg-ink); }
+.bg-ai-camera h2 { margin: 0 34px 12px 0; font-size: 17px; }
+.bg-ai-camera video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: #211820; }
+.bg-ai-camera [role="status"] { padding: 10px; border-radius: 10px; background: var(--bg-soft); font-size: 12px; }
+.bg-ai-camera .bg-primary-button, .bg-ai-camera .bg-secondary-button { width: 100%; margin-top: 10px; }
+.bg-ai-success { padding: 11px 12px; border: 1px solid #86d8ad; border-radius: 12px; background: #e9fff2; color: #166534 !important; font-size: 13px !important; font-weight: 750; box-shadow: 0 7px 20px rgba(22, 101, 52, .12); }
+.bg-ai-voice { text-align: center; }
+.bg-ai-voice .bg-store-langs button:disabled { opacity: .55; }
+.bg-ai-voice .bg-mic-label { color: var(--bg-ink); }
+.bg-ai-upgrade { text-align: left; }
+.bg-ai-upgrade h2 { margin: 0; color: var(--bg-primary); font-size: 25px; }
+.bg-ai-upgrade ul { margin: 16px 0; padding-left: 22px; color: var(--bg-ink); font-size: 13px; line-height: 1.65; }
+.bg-ai-upgrade > p:not(.bg-ai-kicker):not(.bg-ai-price) { color: var(--bg-muted); font-size: 12px; }
+.bg-ai-price { margin: 10px 0; color: var(--bg-primary); font-size: 31px; font-weight: 900; }
+.bg-ai-price span { display: block; color: var(--bg-ink); font-size: 12px; font-weight: 600; }
+.bg-ai-upgrade .bg-primary-button, .bg-ai-upgrade .bg-secondary-button { width: 100%; margin-top: 8px; }
+.bg-admin-revenue { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.bg-admin-revenue > div { min-width: 0; padding: 12px; border: 1px solid var(--bg-line); border-radius: 13px; background: var(--bg-soft); }
+.bg-admin-revenue span, .bg-admin-revenue small { display: block; color: var(--bg-muted); font-size: 10px; }
+.bg-admin-revenue strong { display: block; margin: 4px 0; color: var(--bg-primary); font-size: 19px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (min-width: 640px) { .bg-ai-camera-backdrop { align-items: center; } }
+@media (max-width: 340px) { .bg-ai-banner { align-items: flex-start; padding: 9px; } .bg-ai-banner button { padding: 6px 8px; } .bg-admin-revenue { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .bg-ai-banner { background: var(--bg-soft); } }

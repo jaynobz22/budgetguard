@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react'
+import { smartAiApi, blobBase64 } from '../lib/smartAi'
+import { playDetectBeep } from '../utils/feedbackSound'
+import SmartAIUpgradeModal from './SmartAIUpgradeModal'
+
+export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage }) {
+  const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
+  const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
+  const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
+  const recorder = useRef(null), recognition = useRef(null), stream = useRef(null), chunks = useRef([]), audio = useRef(null)
+  const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null)
+
+  const cleanup = () => {
+    clearTimeout(timeout.current); stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
+    recognition.current?.abort(); recognition.current = null; recorder.current = null; audio.current = null
+    setListening(false); wanted.current = false
+  }
+  useEffect(() => {
+    const hidden = () => { if (document.hidden && wanted.current) { cleanup(); setBusy(false); setError('AI voice stopped. No command was sent.') } }
+    document.addEventListener('visibilitychange', hidden)
+    return () => { document.removeEventListener('visibilitychange', hidden); cleanup() }
+  }, [])
+
+  const submit = async () => {
+    setBusy(true); setError(''); setNotice('Understanding your command…')
+    try {
+      const body = { requestId: requestId.current, mode, transcript: words.current.trim() }
+      if (audio.current?.size > 0 && audio.current.size <= 1400000) {
+        body.audioBase64 = await blobBase64(audio.current); body.audioMime = audio.current.type || 'audio/webm'
+      }
+      if (!body.audioBase64 && !body.transcript) throw new Error('I did not hear a command. Nothing was saved.')
+      const result = await smartAiApi('/api/ai/voice', body)
+      if (result.saved) {
+        playDetectBeep('success'); setNotice(result.message)
+        if (result.items) onCartItems?.(result.items)
+        if (mode === 'store') onStoreSaved?.()
+      } else { setNotice(''); setError(result.message || 'Please clarify the command. Nothing was saved.') }
+      onUsage?.()
+    } catch (e) {
+      setNotice(''); setError(e.message); if (e.upgrade) setUpgrade(true)
+    } finally { setBusy(false); audio.current = null; cleanup() }
+  }
+
+  const stop = () => {
+    if (!wanted.current) return
+    wanted.current = false; setListening(false); clearTimeout(timeout.current)
+    recognition.current?.stop(); recognition.current = null
+    const current = recorder.current
+    if (current && current.state !== 'inactive') current.stop()
+    else { cleanup(); submit() }
+  }
+
+  const start = async () => {
+    if (!allowed) { setUpgrade(true); return }
+    if (!navigator.onLine) { setError('AI voice needs internet. Nothing was recorded.'); return }
+    setError(''); setNotice(''); setTranscript(''); words.current = ''; chunks.current = []; audio.current = null
+    requestId.current = crypto.randomUUID(); wanted.current = true
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true })
+      playDetectBeep('start'); setListening(true)
+      if (window.MediaRecorder) {
+        const current = new MediaRecorder(stream.current); recorder.current = current
+        current.ondataavailable = event => { if (event.data.size) chunks.current.push(event.data) }
+        current.onstop = () => {
+          audio.current = new Blob(chunks.current, { type: current.mimeType || 'audio/webm' })
+          stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
+          submit()
+        }
+        current.start(500)
+      }
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+      if (Recognition) {
+        const current = new Recognition(); recognition.current = current
+        current.lang = lang; current.continuous = true; current.interimResults = true
+        current.onresult = event => {
+          let interim = ''
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const text = event.results[i][0].transcript
+            if (event.results[i].isFinal) words.current += ` ${text}`; else interim += ` ${text}`
+          }
+          setTranscript(`${words.current} ${interim}`.trim())
+        }
+        current.onerror = event => { if (event.error !== 'no-speech' && !recorder.current) setError('Speech transcription stopped. You can still try again.') }
+        try { current.start() } catch { current.abort() }
+      }
+      if (!recorder.current && !Recognition) throw new Error('This browser supports neither AI audio nor speech transcription.')
+      timeout.current = setTimeout(stop, 60000)
+    } catch (e) { cleanup(); setBusy(false); setError(e.message || 'Microphone unavailable. Check permission and try again.') }
+  }
+
+  return <section className={`bg-ai-voice ${mode === 'store' ? 'is-store' : ''}`} aria-label={mode === 'store' ? 'SMART AI Store Voice' : 'SMART AI Voice'}>
+    <p className="bg-ai-kicker">PATTERN-FREE AI VOICE</p>
+    <div className="bg-store-langs" aria-label="AI voice language">
+      {[['fil-PH', 'Taglish'], ['ceb-PH', 'Bisaya'], ['en-PH', 'English']].map(([code, label]) => <button key={code} type="button" disabled={listening || busy} aria-pressed={lang === code} onClick={() => setLang(code)}>{label}</button>)}
+    </div>
+    <div className="bg-mic-wrap">
+      <button type="button" className={`bg-mic ${listening ? 'is-recording' : 'is-ready'}`} disabled={busy} aria-pressed={listening} aria-label={listening ? 'Stop AI Recording' : 'AI Mic'} onClick={listening ? stop : start}>
+        <span className="bg-mic-ring" aria-hidden="true" /><span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />
+        <span className="bg-mic-core">{listening
+          ? <svg viewBox="0 0 24 24" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+          : <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></svg>}</span>
+      </button>
+      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? 'Listening… tap to stop and send' : 'Tap AI Mic and speak naturally'}</p>
+    </div>
+    {transcript && <p className="bg-store-heard">“{transcript}”</p>}
+    {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
+    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Audio or its transcript is sent to Gemini only when you stop. Unclear commands make no changes. Maximum 60 seconds per command.</p>
+    <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />
+  </section>
+}

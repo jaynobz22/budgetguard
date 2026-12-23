@@ -18,6 +18,7 @@ before(async()=> {
  const {PGlite}=await import('@electric-sql/pglite'); db=new PGlite();
  await db.exec(`CREATE TABLE bg_users(id SERIAL PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, password_hash TEXT, plan TEXT, created_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE bg_sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES bg_users(id), expires_at TIMESTAMPTZ DEFAULT NOW()+INTERVAL '7 days');`);
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
+ await db.exec(fs.readFileSync('ai/setup.sql','utf8'));
  await db.exec(`ALTER TABLE bg_users ADD COLUMN IF NOT EXISTS is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE;`);
  await db.exec(fs.readFileSync('store/setup.sql','utf8'));
  await db.exec(fs.readFileSync('store/setup.sql','utf8'));
@@ -26,7 +27,7 @@ before(async()=> {
  globalThis.__storeTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('store/rules.mjs')).href);
  speech=await import(pathToFileURL(path.resolve('store/speech.mjs')).href);
- const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__storeTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",href('store/rules.mjs'));
+ const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__storeTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",href('store/rules.mjs')).replace("'./ai/server.mjs'",href('ai/server.mjs'));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__storeTestSql;});

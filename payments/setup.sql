@@ -21,12 +21,18 @@ BEGIN
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )$ddl$, user_id_type);
 END $setup$;
--- Use the actual type of bg_users.id for the foreign key, including UUID installs.
--- Which plan each payment is for; the amount must match that plan's price.
+-- Which plan and billing period each payment is for; the amount is fixed by the server.
 ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'pro';
+ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS billing_period TEXT;
+-- A NULL period is a valid legacy Pro/Premium row or an older Worker submission.
 ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_amount_check;
 ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_plan_amount;
+ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_billing_period_check;
+ALTER TABLE bg_payments ADD CONSTRAINT bg_payments_billing_period_check
+  CHECK (billing_period IS NULL OR billing_period IN ('month','year'));
 ALTER TABLE bg_payments ADD CONSTRAINT bg_payments_plan_amount
-  CHECK ((plan = 'pro' AND amount = 150) OR (plan = 'premium' AND amount = 1500));
+  CHECK ((plan = 'pro' AND amount = 150 AND (billing_period IS NULL OR billing_period = 'month'))
+    OR (plan = 'premium' AND amount = 1500 AND (billing_period IS NULL OR billing_period = 'year'))
+    OR (plan = 'smart_ai' AND amount = 2990 AND billing_period = 'year'));
 CREATE UNIQUE INDEX IF NOT EXISTS bg_payments_one_pending ON bg_payments(user_id) WHERE status = 'pending';
 COMMIT;

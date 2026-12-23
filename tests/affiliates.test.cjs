@@ -12,12 +12,13 @@ before(async()=>{
  const {PGlite}=await import('@electric-sql/pglite');db=new PGlite();
  await db.exec(`CREATE TABLE bg_users(id SERIAL PRIMARY KEY,full_name TEXT,email TEXT UNIQUE,password_hash TEXT,plan TEXT,created_at TIMESTAMPTZ DEFAULT NOW(),is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE); CREATE TABLE bg_sessions(token TEXT PRIMARY KEY,user_id INTEGER REFERENCES bg_users(id),expires_at TIMESTAMPTZ DEFAULT NOW()+INTERVAL '7 days');`);
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
+ await db.exec(fs.readFileSync('ai/setup.sql','utf8'));
  await db.exec(fs.readFileSync('affiliates/setup.sql','utf8'));await db.exec(fs.readFileSync('affiliates/setup.sql','utf8'));
  // Parent 1 -> direct 2 -> buyer 3. Extra parent 4 must never earn a third-level commission.
  await db.exec(`INSERT INTO bg_users(full_name,email,plan,pro_until) VALUES ('Parent','parent@test.invalid','paid',NOW()+INTERVAL '1 year'),('Direct','direct@test.invalid','paid',NOW()+INTERVAL '1 year'),('Buyer','buyer@test.invalid','free',NULL),('Third level','third@test.invalid','paid',NOW()+INTERVAL '1 year'),('Never referred','zero@test.invalid','free',NULL); UPDATE bg_users SET sponsor_id=4 WHERE id=1; UPDATE bg_users SET sponsor_id=1 WHERE id=2; UPDATE bg_users SET sponsor_id=2 WHERE id=3; INSERT INTO bg_users(full_name,email,plan,is_payment_admin) VALUES ('Admin','admin@test.invalid','free',TRUE); INSERT INTO bg_sessions(token,user_id) VALUES ('u1',1),('u2',2),('buyer',3),('free',5),('admin',6);`);
  globalThis.__affiliateSql=async(chunks,...values)=>(await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  let source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon=()=>globalThis.__affiliateSql;');
- for(const f of ['payments/rules.mjs','purchases/rules.mjs','store/rules.mjs','affiliates/rules.mjs'])source=source.replace(JSON.stringify('./'+f).replaceAll('"',"'"),href(f));
+ for(const f of ['payments/rules.mjs','purchases/rules.mjs','store/rules.mjs','affiliates/rules.mjs','ai/server.mjs'])source=source.replace(JSON.stringify('./'+f).replaceAll('"',"'"),href(f));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
  rules=await import(pathToFileURL(path.resolve('affiliates/rules.mjs')).href);
 });

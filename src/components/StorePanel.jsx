@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { lineTotal, stockState, statementText } from '../../store/rules.mjs'
 import { parseStoreSpeech } from '../../store/speech.mjs'
 import { useDictation } from '../lib/useDictation'
+import SmartAIVoice from './SmartAIVoice'
 
 const peso = n => `₱${(Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const num = n => Number(n).toLocaleString('en-PH', { maximumFractionDigits: 3 })
@@ -119,7 +120,7 @@ function CustomerCard({ customer, today, busy, onPay }) {
 }
 
 // Cart > My Store: dictate sales and utang, watch stock, and see the day's sales and profit.
-export default function StorePanel({ allowed, reseller, onUpgrade, onRestock }) {
+export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, aiAllowed, onAiUpgrade, onUsage }) {
   const [data, setData] = useState(null)
   const [tab, setTab] = useState('sell')
   const [busy, setBusy] = useState(false)
@@ -266,6 +267,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock }) 
             <datalist id="bg-store-people">{customers.map(c => <option key={c.id} value={c.name} />)}</datalist>
           </label>}
 
+          {aiAllowed ? <SmartAIVoice allowed mode="store" onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} /> : <>
           <div className="bg-mic-wrap">
             <button type="button" className={`bg-mic ${mic.listening ? 'is-recording' : 'is-ready'}`} aria-pressed={mic.listening} aria-label={mic.listening ? 'Stop Recording' : 'Store Mic'} onClick={mic.listening ? mic.stop : startMic}>
               <span className="bg-mic-ring" aria-hidden="true" /><span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />
@@ -289,6 +291,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock }) 
             <p>“<b>Bayad ni</b> Aling Nena 50” when she pays.</p>
             <p>Say the item as it is named in your Stock. Tap the mic again to stop, check the list, then save. Voice needs internet; tapping the items below works the same way.</p>
           </details>
+          </>}
 
           {payDraft && <div className="bg-shopping-panel" aria-label="Payment heard">
             <h2>Utang payment</h2>
