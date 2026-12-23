@@ -211,10 +211,13 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
         </div>
       )}
 
+      <details className="bg-voice-help">
+        <summary>Voice tips & offline help</summary>
       <p className="text-xs text-soft">Tap the Mic once and wait for the beep, say each item with its quantity and price, then tap the Mic again to stop. A beep after you speak means the item was received. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
       <p className="text-xs text-soft">Voice creates text for your cart; this app does not save an audio recording. Leaving Cart or hiding the page stops the mic.</p>
-      {error && <p role="status" className="text-xs text-accent-bright">{error}</p>}
       <OfflineHelp />
+      </details>
+      {error && <p role="status" className="text-xs text-accent-bright">{error}</p>}
       {showUpgrade && upgradeCard}
     </div>
   )

@@ -18,7 +18,7 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
   const symbol = getCurrencySymbol()
 
   return (
-    <section className="space-y-3 min-w-0">
+    <section className="space-y-3 min-w-0" aria-label="Cart items">
       {cart.map((it) => (
         <div
           key={it.id}

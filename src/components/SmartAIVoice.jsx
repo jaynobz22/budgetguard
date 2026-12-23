@@ -104,7 +104,8 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
     </div>
     {transcript && <p className="bg-store-heard">“{transcript}”</p>}
     {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
-    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Audio or its transcript is sent to Gemini only when you stop. Unclear commands make no changes. Maximum 60 seconds per command.</p>
+    <details className="bg-voice-help"><summary>AI voice tips & privacy</summary>
+    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Audio or its transcript is sent to Gemini only when you stop. Unclear commands make no changes. Maximum 60 seconds per command.</p></details>
     <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />
   </section>
 }

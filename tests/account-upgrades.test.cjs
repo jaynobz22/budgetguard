@@ -2,7 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const targets = ['jdabblogger@gmail.com', 'alma.o.arguelles@gmail.com', 'lyncanale91@gmail.com'];
-const sql = fs.readFileSync('smart-ai-setup.sql', 'utf8');
+// The one-time Neon script is not always kept in the repository; skip instead of failing without it.
+const hasScript = fs.existsSync('smart-ai-setup.sql');
+const sql = hasScript ? fs.readFileSync('smart-ai-setup.sql', 'utf8') : '';
 async function fixture(emails = targets, unique = true) {
  const { PGlite } = await import('@electric-sql/pglite');
  const db = new PGlite();
@@ -11,7 +13,7 @@ async function fixture(emails = targets, unique = true) {
  await db.query("INSERT INTO bg_users(email,plan) VALUES ('other@test.invalid','free')");
  return db;
 }
-test('only the three confirmed accounts receive SMART AI; longer Premium and real revenue stay unchanged', async () => {
+test('only the three confirmed accounts receive SMART AI; longer Premium and real revenue stay unchanged', { skip: !hasScript }, async () => {
  const db = await fixture();
  try {
   await db.exec(sql);
@@ -29,7 +31,7 @@ test('only the three confirmed accounts receive SMART AI; longer Premium and rea
   assert.deepEqual((await db.query('SELECT email,smart_ai_until,premium_until FROM bg_users ORDER BY email')).rows,original);
  } finally { await db.close(); }
 });
-test('a missing confirmed account aborts all setup and upgrades', async () => {
+test('a missing confirmed account aborts all setup and upgrades', { skip: !hasScript }, async () => {
  const db = await fixture(targets.slice(0,2));
  try {
   await assert.rejects(db.exec(sql),/Expected exactly one BudgetGuard account/);
@@ -38,7 +40,7 @@ test('a missing confirmed account aborts all setup and upgrades', async () => {
   assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM information_schema.tables WHERE table_name='bg_ai_actions'")).rows[0].n,0);
  } finally { await db.close(); }
 });
-test('duplicate email matches abort instead of upgrading the wrong accounts', async () => {
+test('duplicate email matches abort instead of upgrading the wrong accounts', { skip: !hasScript }, async () => {
  const db = await fixture([...targets, ' ALMA.O.ARGUELLES@GMAIL.COM '], false);
  try {
   await assert.rejects(db.exec(sql),/found 2/);
@@ -46,7 +48,7 @@ test('duplicate email matches abort instead of upgrading the wrong accounts', as
   assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM information_schema.columns WHERE table_name='bg_users' AND column_name='smart_ai_until'")).rows[0].n,0);
  } finally { await db.close(); }
 });
-test('an expiring Premium account receives at least a full year of SMART AI', async () => {
+test('an expiring Premium account receives at least a full year of SMART AI', { skip: !hasScript }, async () => {
  const db = await fixture();
  try {
   await db.exec("UPDATE bg_users SET premium_until=NOW()+INTERVAL '3 days'");

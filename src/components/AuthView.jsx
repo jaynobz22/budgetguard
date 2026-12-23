@@ -113,7 +113,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                   {passwordToggle}
                 </div>
               </div>
-              <p className="text-sm text-soft">Start with Free. You can get Pro (₱150/month) or Premium (₱1,500/year) from Account after registration.</p>
+              <p className="text-sm text-soft">Start with Free, plus a SMART AI Free Taste: 3 days or 25 AI uses of AI Camera and AI voice, no payment needed. You can get Pro (₱150/month), Premium (₱1,500/year) or SMART AI PLAN (₱2,990 for 1 year) from Account after registration.</p>
             </>
           )}
 

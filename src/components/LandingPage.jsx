@@ -32,7 +32,12 @@ export default function LandingPage({ onRegister, onLogin }) {
         <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">Your Smart Shopping &amp; Business Buddy</p>
       </header>
 
-      {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} /><HelpFooter /></>}
+      {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} />
+        <aside className="bg-landing-taste" aria-label="SMART AI Free Taste">
+          <strong>New: SMART AI Free Taste</strong>
+          <span>Every new account can try the hands-free AI Camera and natural Taglish, Bisaya and English voice for 3 days or 25 AI uses — no payment needed.</span>
+        </aside>
+        <HelpFooter /></>}
 
       {tab === 'guide' && (
         <section className="py-4 bg-help-embedded" aria-label="Shopping guide">

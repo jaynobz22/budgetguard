@@ -1,3 +1,4 @@
+import { prependCartItem, undoNewestItem } from './lib/cart-order.mjs'
 import { mergeShoppingState, shelfTotal } from './lib/number-entry.mjs'
 import { captureReferral } from './lib/referral.mjs'
 import AffiliatePanel from './components/AffiliatePanel'
@@ -49,6 +50,7 @@ function App() {
   // Every hook runs on every render, before any early return.
   const [activeTab, setActiveTab] = useState('cart')
   const [cartMode, setCartMode] = useState('shop')
+  const [shoppingTool, setShoppingTool] = useState('voice')
   const [accountSubTab, setAccountSubTab] = useState('profile')
   const [authScreen, setAuthScreen] = useState(() => captureReferral() ? 'register' : 'landing')
   const [sessionUser, setSessionUser] = useState(() => authStore.getSessionUser())
@@ -115,7 +117,7 @@ function App() {
             return [item.id, { ...item, unitPrice, subtotal: Math.round(Number(item.qty) * unitPrice * 100) / 100, fromServer: true }]
           }))
           local.forEach(item => merged.set(item.id, item))
-          return [...merged.values()]
+          return [...local, ...[...merged.values()].filter(item => !local.some(existing => existing.id === item.id))]
         }); setCartSynced(true)
       }).catch(() => { if (!cancelled) setCartSynced(false) })
     return () => { cancelled = true }
@@ -161,8 +163,8 @@ function App() {
   const inStore = activeTab === 'cart' && cartMode === 'store'
   // Items running low in the store go back on the shopping list at their last capital price.
   const restock = list => {
-    setCart(prev => [...prev, ...list.filter(i => !prev.some(it => it.name.toLowerCase() === i.name.toLowerCase()))
-      .map(i => ({ id: crypto.randomUUID(), name: i.name, qty: 1, unitPrice: i.cost, unit: i.unit || 'pcs', subtotal: i.cost }))])
+    setCart(prev => [...list.filter(i => !prev.some(it => it.name.toLowerCase() === i.name.toLowerCase()))
+      .map(i => ({ id: crypto.randomUUID(), name: i.name, qty: 1, unitPrice: i.cost, unit: i.unit || 'pcs', subtotal: i.cost })), ...prev])
     setCartMode('shop')
   }
   // Reseller estimates stay off for anyone without Premium, even if it was on before the plan ended.
@@ -182,7 +184,7 @@ function App() {
     const subtotal = Math.round(qty * unitPrice * 100) / 100
     const newItem = { id: crypto.randomUUID(), name, qty, unitPrice, unit, subtotal }
     playDetectBeep('success')
-    setCart(prev => [...prev, newItem])
+    setCart(prev => prependCartItem(prev, newItem))
     setPending({ item: name, qty, unitPrice, unit, subtotal, newItem })
     setConfirming(true)
 
@@ -194,7 +196,7 @@ function App() {
   }
 
   const removeLastItem = () => {
-    setCart(prev => prev.slice(0, -1))
+    setCart(undoNewestItem)
   }
 
   const deleteItem = id => setCart(prev => prev.filter(it => it.id !== id))
@@ -232,6 +234,7 @@ function App() {
   }
 
   return (
+    <>
     <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <BudgetGuardHeader />
       <OfflineNotice />
@@ -317,22 +320,32 @@ function App() {
         activeStore={activeStore}
       />
 
-      <ResellerPanel settings={resellerSettings} onChange={setReseller} cart={cart} locked={!canResell} onUpgrade={() => upgrade('premium')} />
+      <details className="bg-shopping-options">
+        <summary>Reseller selling prices</summary>
+        <ResellerPanel settings={resellerSettings} onChange={setReseller} cart={cart} locked={!canResell} onUpgrade={() => upgrade('premium')} />
+      </details>
 
-      <div className="container mx-auto px-4 py-6">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div>
-            {aiAllowed
+      <div className="bg-shopping-workspace">
+          <div className="bg-subtabs bg-subtabs-grid" role="tablist" aria-label="Shopping tools">
+            {[['voice', 'Voice'], ['scan', 'Scan'], ['manual', 'Manual']].map(([id, label]) => (
+              <button key={id} type="button" role="tab" id={`tool-${id}`} aria-controls={`panel-${id}`}
+                aria-selected={shoppingTool === id} onClick={() => setShoppingTool(id)}>{label}</button>
+            ))}
+          </div>
+          <div role="tabpanel" id={`panel-${shoppingTool}`} aria-labelledby={`tool-${shoppingTool}`}>
+            {shoppingTool === 'voice' && (aiAllowed
               ? <SmartAIVoice allowed mode="cart" onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
-              : <VoiceInput onAddItem={addItem} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />}
+              : <VoiceInput onAddItem={addItem} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />)}
+            {shoppingTool === 'scan' && <>
             <SmartAIScanner allowed={canUse(user.plan, 'ai_camera')} canStore={canStore} reseller={reseller}
               onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession}
               onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
-            <ManualAdd onAdd={addItem} />
+            <ManualAdd scanOnly onAdd={addItem} />
+            </>}
+            <div hidden={shoppingTool !== 'manual'}><ManualAdd onAdd={addItem} showBarcode={false} /></div>
           </div>
 
           <div className="space-y-4">
-            <ConfirmationBar pending={pending} onSave={() => setConfirming(false)} onRetry={() => setPending(null)} />
             <CartList
               cart={cart}
               reseller={resellerSettings}
@@ -341,6 +354,7 @@ function App() {
               onDecrement={decrementQty}
               onMultiply10={multiplyQty10}
             />
+            <ConfirmationBar pending={pending} onSave={() => setConfirming(false)} onRetry={() => setPending(null)} />
             {canStore && <StockFromCart cart={cart} reseller={reseller} onOpenStore={() => setCartMode('store')} />}
             <SavePurchase
               cart={cart}
@@ -358,14 +372,15 @@ function App() {
               Clear Cart
             </button>
           </div>
-        </div>
       </div>
 
       </>}
       {activeTab === 'scan' && <div className="bg-shopping-panel"><ManualAdd scanOnly onAdd={addItem} /></div>}
       {activeTab === 'prices' && <PricesPanel />}
 
-      {activeTab !== 'account' && !inStore && <div className="bg-total-dock fixed bottom-0 left-0 right-0 bg-panel/95 backdrop-blur-sm border-t border-edge p-3 shadow-sm z-40 min-w-0">
+    </div>
+    <footer className="bg-app-footer">
+      {activeTab !== 'account' && !inStore && <div className="bg-total-dock" role="region" aria-label="Shopping totals">
         <div className="flex justify-between items-end gap-2">
           <div>
             <div className="text-xs text-soft font-medium">Total:</div>
@@ -380,7 +395,8 @@ function App() {
         </div>
       </div>}
       <BottomTabs active={activeTab} onChange={setActiveTab} />
-    </div>
+    </footer>
+    </>
   )
 }
 
