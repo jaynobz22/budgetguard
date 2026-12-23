@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { playDetectBeep } from '../utils/feedbackSound'
+import { isBuddySpeaking, playDetectBeep } from '../utils/feedbackSound'
+import { UNCLEAR_AFTER_MS } from './buddyReply.mjs'
 
 // Keeps listening through pauses until the owner taps Stop. Hands over everything said so far
 // each time the phone finishes a phrase. No audio is recorded or saved.
-export function useDictation({ lang = 'fil-PH', onText }) {
+// onText answers true when it understood (and gives its own feedback); onUnclear is told when a phrase
+// stayed not understood for a few seconds or until Stop.
+export function useDictation({ lang = 'fil-PH', onText, onUnclear }) {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [error, setError] = useState('')
@@ -13,11 +16,22 @@ export function useDictation({ lang = 'fil-PH', onText }) {
   const saidRef = useRef('')
   const onTextRef = useRef(onText)
   onTextRef.current = onText
+  const onUnclearRef = useRef(onUnclear)
+  onUnclearRef.current = onUnclear
+  const unclearRef = useRef(null)
+  const lostRef = useRef('')
+  const askAgain = () => {
+    clearTimeout(unclearRef.current)
+    const heard = lostRef.current
+    lostRef.current = ''
+    if (heard) onUnclearRef.current?.(heard)
+  }
 
   const stop = (message = '') => {
-    if (wantedRef.current) playDetectBeep('stop')
+    if (wantedRef.current && !lostRef.current) playDetectBeep('stop')
     wantedRef.current = false
     clearTimeout(timerRef.current)
+    askAgain()
     recognitionRef.current?.stop()
     setListening(false)
     if (message) setError(message)
@@ -31,6 +45,7 @@ export function useDictation({ lang = 'fil-PH', onText }) {
     return () => {
       wantedRef.current = false
       clearTimeout(timerRef.current)
+      clearTimeout(unclearRef.current)
       const recognition = recognitionRef.current
       if (recognition) { recognition.onresult = recognition.onend = recognition.onerror = null; recognition.abort() }
       document.removeEventListener('visibilitychange', onHidden)
@@ -45,6 +60,7 @@ export function useDictation({ lang = 'fil-PH', onText }) {
     if (!Recognition) { setError('Voice recognition is not supported in this browser. Tap the items below instead.'); return }
     wantedRef.current = true
     saidRef.current = ''
+    lostRef.current = ''
     playDetectBeep('start')
     setListening(true); setTranscript(''); setError('')
     const begin = () => {
@@ -63,14 +79,18 @@ export function useDictation({ lang = 'fil-PH', onText }) {
           if (!result.isFinal) { setTranscript(`${saidRef.current} ${spoken}`.trim()); continue }
           if (handled.has(i)) continue
           handled.add(i)
+          if (isBuddySpeaking()) continue // the mic heard the buddy's own answer
           saidRef.current = `${saidRef.current} ${spoken}`.trim()
           setTranscript(saidRef.current)
-          if (onTextRef.current?.(saidRef.current)) playDetectBeep('success')
+          clearTimeout(unclearRef.current)
+          if (onTextRef.current?.(saidRef.current)) lostRef.current = ''
+          else { lostRef.current = spoken.trim() || saidRef.current; unclearRef.current = setTimeout(askAgain, UNCLEAR_AFTER_MS) }
         }
       }
       recognition.onerror = event => {
         if (!wantedRef.current || event.error === 'no-speech') return
         wantedRef.current = false
+        clearTimeout(unclearRef.current); lostRef.current = ''
         setListening(false)
         setError(event.error === 'network'
           ? 'Speech service could not connect. Tap the items instead, or reconnect and tap Mic again.'

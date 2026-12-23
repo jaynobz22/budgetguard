@@ -3,6 +3,8 @@ import { lineTotal, stockState, statementText } from '../../store/rules.mjs'
 import { parseStoreSpeech } from '../../store/speech.mjs'
 import { useDictation } from '../lib/useDictation'
 import SmartAIVoice from './SmartAIVoice'
+import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
+import { storeHeardReply, storeSavedReply, unclearReply } from '../lib/buddyReply.mjs'
 
 const peso = n => `₱${(Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const num = n => Number(n).toLocaleString('en-PH', { maximumFractionDigits: 3 })
@@ -149,15 +151,22 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
   useEffect(() => { if (allowed) load() }, [allowed])
 
   // Everything said in this recording is read again each time, so a corrected phrase replaces the earlier guess.
+  const [reply, say] = useBuddy()
   const mic = useDictation({
     lang,
+    onUnclear: heard => say(unclearReply(heard, '', 'store')),
     onText: text => {
       const said = parseStoreSpeech(text, items, customers)
       setMore(said.more)
-      if (said.kind === 'payment') { setPayDraft({ customerId: said.customerId, customerName: said.customerName, amount: said.amount }); return true }
+      if (said.kind === 'payment') {
+        setPayDraft({ customerId: said.customerId, customerName: said.customerName, amount: said.amount })
+        say(said.customerId && said.amount > 0 ? storeHeardReply() : unclearReply('', 'Sabihin ang pangalan ng may utang at ang halaga ng bayad.', 'store'))
+        return true
+      }
       if (said.kind) setKind(said.kind)
       if (said.customerName) setCustomerName(said.customerName)
       setLines([...baseLines.current, ...said.lines.map(l => ({ ...l, key: crypto.randomUUID() }))])
+      if (said.lines.length > 0) say(storeHeardReply())
       return said.lines.length > 0
     },
   })
@@ -191,6 +200,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
     const result = await api('/api/store/sales', { method: 'POST', body: JSON.stringify({ id: saleId.current, kind, customerName, lines: lines.map(l => ({ itemId: l.itemId, qty: l.qty })) }) })
     saleId.current = ''
     setNotice(kind === 'credit' ? `Utang of ${peso(result.total ?? total)} listed under ${result.customerName || customerName}.` : `Sale of ${peso(result.total ?? total)} saved.`)
+    say(storeSavedReply(kind, peso(result.total ?? total)))
     setLines([]); setCustomerName(''); setMore(false); mic.clear()
   })
   const undoSale = sale => {
@@ -202,6 +212,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
     try {
       const result = await api(`/api/store/customers/${customer.id}/payments`, { method: 'POST', body: JSON.stringify({ id, amount }) })
       setNotice(`Payment of ${peso(result.amount)} from ${customer.name} saved.`)
+      say(storeSavedReply('payment', `${customer.name} · ${peso(result.amount)}`))
       await load()
     } finally { setBusy(false) }
   }
@@ -253,6 +264,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
       </div>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      <BuddyReply reply={reply} />
       {!data && !error && <p>Loading your store…</p>}
 
       {data && tab === 'sell' && <>
@@ -282,6 +294,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
           <div className="bg-store-langs">
             {['fil-PH', 'en-PH'].map(l => <button key={l} type="button" disabled={mic.listening} aria-pressed={lang === l} onClick={() => setLang(l)}>{l === 'fil-PH' ? 'Tagalog' : 'English'}</button>)}
           </div>
+          <BuddyVoiceToggle />
           {mic.transcript && <p className="bg-store-heard">“{mic.transcript}”</p>}
           {mic.error && <p role="status">{mic.error}</p>}
           {more && <p role="status">One sale or utang at a time. Save this one first, then tap the mic again for the next.</p>}

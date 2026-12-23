@@ -339,3 +339,22 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-voice-help { font-size: 12px; color: var(--bg-muted); }
 .bg-voice-help summary { cursor: pointer; color: var(--bg-primary); padding: 4px 0; }
 .bg-voice-help[open] p { margin: 8px 0; }
+
+/* Voice buddy answer: pops in at the top of the screen, whatever part of the list is showing */
+.bg-buddy { position: fixed; z-index: 96; top: calc(12px + env(safe-area-inset-top)); left: 50%; width: max-content; max-width: min(92vw, 400px); display: flex; align-items: center; gap: 10px; padding: 11px 16px 11px 12px; border: 1.5px solid; border-radius: 18px; box-shadow: 0 12px 30px rgba(31, 29, 36, .2); transform: translateX(-50%); animation: bg-buddy-pop .28s cubic-bezier(.2, 1.4, .4, 1) both; pointer-events: none; }
+.bg-buddy-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; color: #fff; }
+.bg-buddy-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.bg-buddy-text strong { font-size: 16px; font-weight: 850; line-height: 1.2; }
+.bg-buddy-text span { margin-top: 2px; font-size: 12.5px; font-weight: 600; line-height: 1.3; white-space: pre-line; overflow-wrap: anywhere; }
+.bg-buddy.is-ok { background: #e9fff2; border-color: #86d8ad; color: #14532d; }
+.bg-buddy.is-ok .bg-buddy-icon { background: #15803d; }
+.bg-buddy.is-retry { background: #fff7e6; border-color: #f2c26b; color: #7c2d12; }
+.bg-buddy.is-retry .bg-buddy-icon { background: #b45309; }
+.bg-buddy.is-undo { background: #eef5ff; border-color: #a9c5f5; color: #1e3a8a; }
+.bg-buddy.is-undo .bg-buddy-icon { background: #1d4ed8; }
+.bg-buddy.is-fail { background: #fff1f3; border-color: #f5a3b5; color: #9f1239; }
+.bg-buddy.is-fail .bg-buddy-icon { background: #be123c; }
+@keyframes bg-buddy-pop { from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(.9); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .bg-buddy { animation: none; } }
+.bg-buddy-voice { align-self: center; display: block; margin: 0 auto; min-height: 36px; padding: 6px 14px; border: 1px solid var(--bg-line); border-radius: 999px; background: var(--bg-surface); color: var(--bg-ink); font-size: 12px; font-weight: 600; }
+.bg-buddy-voice[aria-checked="true"] b { color: #15803d; }

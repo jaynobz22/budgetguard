@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetguard-v12-shopping-layout';
+const CACHE_NAME = 'budgetguard-v13-voice-buddy';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

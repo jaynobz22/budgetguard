@@ -17,6 +17,10 @@ const TONES = {
   success: { volume: 0.18, notes: [[880, 0, 0.12]], vibrate: 30 },
   start: { volume: 0.18, notes: [[660, 0, 0.09], [990, 0.1, 0.12]], vibrate: 30 },
   stop: { volume: 0.18, notes: [[990, 0, 0.09], [660, 0.1, 0.14]], vibrate: [30, 40, 30] },
+  // Buddy answers: rising three notes = understood and saved, two low notes = say it again
+  gets: { volume: 0.18, notes: [[880, 0, 0.08], [1174.66, 0.08, 0.08], [1567.98, 0.16, 0.18]], vibrate: 40 },
+  retry: { volume: 0.2, notes: [[330, 0, 0.14], [330, 0.2, 0.2]], vibrate: [70, 60, 70] },
+  undo: { volume: 0.18, notes: [[587.33, 0, 0.1], [392, 0.1, 0.18]], vibrate: 30 },
   budget: { volume: 0.1, notes: [[523.25, 0, 0.15], [659.25, 0, 0.15]], vibrate: 40 },
 }
 
@@ -48,4 +52,30 @@ export function playDetectBeep(type = 'success') {
     }
   } catch (_) { /* best effort */ }
   try { navigator.vibrate?.(tone.vibrate) } catch (_) { /* best effort */ }
+}
+
+// The buddy also says its answer out loud on the phone speaker, unless switched off.
+const VOICE_KEY = 'budgetGuard_buddyVoice'
+let speakingUntil = 0
+export const buddyVoiceOn = () => localStorage.getItem(VOICE_KEY) !== 'false'
+export const setBuddyVoice = on => localStorage.setItem(VOICE_KEY, on ? 'true' : 'false')
+// While the buddy talks (and a moment after), the mic must not take its words as a new command.
+export const isBuddySpeaking = () => Date.now() < speakingUntil
+
+export function speakBuddy(text) {
+  if (localStorage.getItem('budgetGuard_soundEnabled') === 'false' || !buddyVoiceOn()) return
+  const synth = window.speechSynthesis
+  if (!synth || !window.SpeechSynthesisUtterance || !text) return
+  try {
+    const words = new SpeechSynthesisUtterance(String(text).replace(/[!]/g, ''))
+    const voice = synth.getVoices().find(v => /^(fil|tl)/i.test(v.lang))
+    if (voice) words.voice = voice
+    words.lang = voice?.lang || 'fil-PH'
+    words.rate = 1.05
+    words.volume = 1
+    speakingUntil = Date.now() + 3000
+    words.onend = words.onerror = () => { speakingUntil = Date.now() + 700 }
+    synth.cancel()
+    setTimeout(() => synth.speak(words), 320) // right after the beep
+  } catch (_) { speakingUntil = 0 }
 }

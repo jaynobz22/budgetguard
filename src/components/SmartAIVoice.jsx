@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { smartAiApi, blobBase64 } from '../lib/smartAi'
 import { playDetectBeep } from '../utils/feedbackSound'
 import SmartAIUpgradeModal from './SmartAIUpgradeModal'
+import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
+import { aiVoiceReply, failReply, unclearReply } from '../lib/buddyReply.mjs'
 
 export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage }) {
   const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
   const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
   const recorder = useRef(null), recognition = useRef(null), stream = useRef(null), chunks = useRef([]), audio = useRef(null)
+  const [reply, say] = useBuddy()
   const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null)
 
   const cleanup = () => {
@@ -28,16 +31,17 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
       if (audio.current?.size > 0 && audio.current.size <= 1400000) {
         body.audioBase64 = await blobBase64(audio.current); body.audioMime = audio.current.type || 'audio/webm'
       }
-      if (!body.audioBase64 && !body.transcript) throw new Error('I did not hear a command. Nothing was saved.')
+      if (!body.audioBase64 && !body.transcript) { setNotice(''); setError('I did not hear a command. Nothing was saved.'); say(unclearReply('', '', mode)); return }
       const result = await smartAiApi('/api/ai/voice', body)
       if (result.saved) {
-        playDetectBeep('success'); setNotice(result.message)
+        setNotice(result.message)
         if (result.items) onCartItems?.(result.items)
         if (mode === 'store') onStoreSaved?.()
       } else { setNotice(''); setError(result.message || 'Please clarify the command. Nothing was saved.') }
+      say(aiVoiceReply(result, mode))
       onUsage?.()
     } catch (e) {
-      setNotice(''); setError(e.message); if (e.upgrade) setUpgrade(true)
+      setNotice(''); setError(e.message); if (e.upgrade) setUpgrade(true); else say(failReply(e.message))
     } finally { setBusy(false); audio.current = null; cleanup() }
   }
 
@@ -102,10 +106,12 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
       </button>
       <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? 'Listening… tap to stop and send' : 'Tap AI Mic and speak naturally'}</p>
     </div>
+    <BuddyVoiceToggle />
     {transcript && <p className="bg-store-heard">“{transcript}”</p>}
     {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
     <details className="bg-voice-help"><summary>AI voice tips & privacy</summary>
-    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Audio or its transcript is sent to Gemini only when you stop. Unclear commands make no changes. Maximum 60 seconds per command.</p></details>
+    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Audio or its transcript is sent to Gemini only when you stop. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
+    <BuddyReply reply={reply} />
     <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />
   </section>
 }

@@ -1,7 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { parseSpeechBatch } from '../utils/parseSpeech'
-import { playDetectBeep } from '../utils/feedbackSound'
+import { isBuddySpeaking, playDetectBeep } from '../utils/feedbackSound'
 import OfflineHelp, { useOnlineStatus } from './OfflineHelp'
+import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
+import { UNCLEAR_AFTER_MS, cartVoiceReply, currencySymbol, unclearReply } from '../lib/buddyReply.mjs'
+
+function savedSymbol() {
+  try { return currencySymbol(JSON.parse(localStorage.getItem('budgetGuard') || '{}')?.currency) } catch { return currencySymbol() }
+}
 
 export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgrade }) {
   const online = useOnlineStatus()
@@ -24,17 +30,34 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
   const wantedRef = useRef(false)
   const timerRef = useRef(null)
   const pendingRef = useRef('')
+  const unclearRef = useRef(null)
+  const [reply, say] = useBuddy()
+  // An unfinished phrase gets a few seconds to be completed; after that the buddy asks for it again.
+  const askAgain = () => {
+    clearTimeout(unclearRef.current)
+    const heard = pendingRef.current
+    if (!heard) return
+    pendingRef.current = ''
+    setError('')
+    say(unclearReply(heard))
+  }
+  const armUnclear = () => { clearTimeout(unclearRef.current); unclearRef.current = setTimeout(askAgain, UNCLEAR_AFTER_MS) }
   const callbacksRef = useRef({ onAddItem, onUndo })
   callbacksRef.current = { onAddItem, onUndo }
 
   const stopListening = () => {
-    if (wantedRef.current) playDetectBeep('stop')
+    const unfinished = pendingRef.current
+    if (wantedRef.current && !unfinished) playDetectBeep('stop')
     wantedRef.current = false
     clearTimeout(timerRef.current)
+    clearTimeout(unclearRef.current)
     recognitionRef.current?.stop()
     setListening(false)
-    if (pendingRef.current) setError('Incomplete item not added. Say the item, quantity and price together, or use Manual Add.')
     pendingRef.current = ''
+    if (unfinished) {
+      say(unclearReply(unfinished))
+      setError('Incomplete item not added. Say the item, quantity and price together, or use Manual Add.')
+    }
   }
 
   useEffect(() => {
@@ -43,6 +66,7 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
     return () => {
       wantedRef.current = false
       clearTimeout(timerRef.current)
+      clearTimeout(unclearRef.current)
       const recognition = recognitionRef.current
       if (recognition) {
         recognition.onresult = recognition.onend = recognition.onerror = null
@@ -84,26 +108,33 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
       const handled = new Set()
       recognition.onresult = event => {
         if (recognitionRef.current !== recognition) return
+        if (pendingRef.current) armUnclear() // still talking: keep waiting
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const result = event.results[i]
           const spoken = result[0].transcript
           setTranscript(spoken)
           if (!result.isFinal || handled.has(i)) continue
           handled.add(i)
+          if (isBuddySpeaking()) continue // the mic heard the buddy's own answer
           const batch = parseSpeechBatch(`${pendingRef.current} ${spoken}`, orderMode)
           pendingRef.current = batch.pending
           setError(batch.pending ? 'Waiting for a complete item, quantity and price…' : '')
+          let removed = true
           for (const parsed of batch.actions) {
-            if (parsed.action === 'undo') callbacksRef.current.onUndo?.()
+            if (parsed.action === 'undo') removed = callbacksRef.current.onUndo?.() !== false
             else callbacksRef.current.onAddItem?.(parsed.item, parsed.qty, parsed.unitPrice, parsed.unit)
           }
-          // "Received" beep after the shopper speaks
-          if (batch.actions.length) playDetectBeep('success')
+          // The buddy answers with a pop-up and its own beep once the items are in the cart
+          say(cartVoiceReply(batch.actions, { symbol: savedSymbol(), removed }))
+          if (batch.pending) armUnclear()
+          else clearTimeout(unclearRef.current)
         }
       }
       recognition.onerror = event => {
         if (!wantedRef.current || event.error === 'no-speech') return
         wantedRef.current = false
+        clearTimeout(unclearRef.current)
+        pendingRef.current = ''
         setListening(false)
         setError(event.error === 'network'
           ? 'Speech service could not connect. Use Manual Add or reconnect, then tap Mic again.'
@@ -204,6 +235,8 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
         <p className="bg-mic-label" aria-live="polite">{listening ? 'Listening… tap to stop' : 'Tap the mic to speak'}</p>
       </div>
 
+      <BuddyVoiceToggle />
+
       {/* Transcript */}
       {transcript && (
         <div className="bg-inset rounded-lg px-3 py-2 text-sm text-center min-w-0">
@@ -213,12 +246,13 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
 
       <details className="bg-voice-help">
         <summary>Voice tips & offline help</summary>
-      <p className="text-xs text-soft">Tap the Mic once and wait for the beep, say each item with its quantity and price, then tap the Mic again to stop. A beep after you speak means the item was received. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
+      <p className="text-xs text-soft">Tap the Mic once and wait for the beep, say each item with its quantity and price, then tap the Mic again to stop. “Gets Ko Boss!” with a rising beep means the item is in your cart; “Paki-ulit Boss” with two low beeps means say it again. Use “tapos” or “next” between items. Pauses do not switch it off. Review every entry.</p>
       <p className="text-xs text-soft">Voice creates text for your cart; this app does not save an audio recording. Leaving Cart or hiding the page stops the mic.</p>
       <OfflineHelp />
       </details>
       {error && <p role="status" className="text-xs text-accent-bright">{error}</p>}
       {showUpgrade && upgradeCard}
+      <BuddyReply reply={reply} />
     </div>
   )
 }

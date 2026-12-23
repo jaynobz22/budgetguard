@@ -180,10 +180,11 @@ function App() {
         ? 'amber-500'
         : 'accent'
 
-  const addItem = (name, qty, unitPrice, unit = 'pcs') => {
+  // quiet: the voice buddy plays its own beep for this item
+  const addItem = (name, qty, unitPrice, unit = 'pcs', quiet = false) => {
     const subtotal = Math.round(qty * unitPrice * 100) / 100
     const newItem = { id: crypto.randomUUID(), name, qty, unitPrice, unit, subtotal }
-    playDetectBeep('success')
+    if (!quiet) playDetectBeep('success')
     setCart(prev => prependCartItem(prev, newItem))
     setPending({ item: name, qty, unitPrice, unit, subtotal, newItem })
     setConfirming(true)
@@ -195,8 +196,11 @@ function App() {
     return () => clearTimeout(timer)
   }
 
+  // Answers false when there was nothing to remove, so voice can say so.
   const removeLastItem = () => {
+    const had = cart.length > 0
     setCart(undoNewestItem)
+    return had
   }
 
   const deleteItem = id => setCart(prev => prev.filter(it => it.id !== id))
@@ -334,8 +338,8 @@ function App() {
           </div>
           <div role="tabpanel" id={`panel-${shoppingTool}`} aria-labelledby={`tool-${shoppingTool}`}>
             {shoppingTool === 'voice' && (aiAllowed
-              ? <SmartAIVoice allowed mode="cart" onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
-              : <VoiceInput onAddItem={addItem} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />)}
+              ? <SmartAIVoice allowed mode="cart" onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
+              : <VoiceInput onAddItem={(name, qty, price, unit) => addItem(name, qty, price, unit, true)} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />)}
             {shoppingTool === 'scan' && <>
             <SmartAIScanner allowed={canUse(user.plan, 'ai_camera')} canStore={canStore} reseller={reseller}
               onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession}
