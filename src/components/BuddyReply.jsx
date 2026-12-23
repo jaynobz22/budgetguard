@@ -46,6 +46,14 @@ export default function BuddyReply({ reply }) {
 // Lets the shopper keep the pop-up and beep but silence the spoken answer.
 export function BuddyVoiceToggle() {
   const [on, setOn] = useState(buddyVoiceOn)
-  return <button type="button" className="bg-buddy-voice" role="switch" aria-checked={on}
+  const [available, setAvailable] = useState(null)
+  useEffect(() => {
+    const changed = event => setAvailable(event.detail)
+    window.addEventListener('budgetguard-buddy-voice', changed)
+    return () => window.removeEventListener('budgetguard-buddy-voice', changed)
+  }, [])
+  return <><button type="button" className="bg-buddy-voice" role="switch" aria-checked={on}
     onClick={() => { setBuddyVoice(!on); setOn(!on) }}>Buddy voice on speaker: <b>{on ? 'On' : 'Off'}</b></button>
+    {on && available === false && <p className="text-soft" role="status">Filipino voice is unavailable on this device. Beeps and pop-ups still work. Enable a Filipino/Tagalog voice in your device’s speech settings if available.</p>}
+  </>
 }

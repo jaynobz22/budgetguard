@@ -230,6 +230,7 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 
 /* My Store (Premium) */
 .bg-store { margin: 12px 0; }
+.bg-store > .bg-subtabs-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .bg-store-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .bg-store-stats > div { min-width: 0; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--bg-line); }
 .bg-store-stats .bg-store-main { grid-column: 1 / -1; background: var(--bg-soft); }

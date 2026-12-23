@@ -124,7 +124,7 @@ function CustomerCard({ customer, today, busy, onPay }) {
 // Cart > My Store: dictate sales and utang, watch stock, and see the day's sales and profit.
 export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, aiAllowed, onAiUpgrade, onUsage }) {
   const [data, setData] = useState(null)
-  const [tab, setTab] = useState('sell')
+  const [tab, setTab] = useState('voice')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -170,7 +170,15 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
       return said.lines.length > 0
     },
   })
-  const startMic = () => { baseLines.current = lines; setNotice(''); setError(''); setMore(false); mic.start() }
+  const beforeVoice = () => {
+    if (!data) return false
+    if (items.length === 0 && customers.length === 0) {
+      say({ tone: 'retry', title: 'Maglagay muna ng paninda sa Stock, Boss!', detail: 'Tap Open Stock to add your first item.' })
+      return false
+    }
+    return true
+  }
+  const startMic = () => { if (!beforeVoice()) return; baseLines.current = lines; setNotice(''); setError(''); setMore(false); mic.start() }
 
   const byId = useMemo(() => new Map(items.map(i => [i.id, i])), [items])
   const quick = useMemo(() => {
@@ -251,25 +259,18 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
 
   return (
     <section className="bg-store bg-history" aria-label="My Store">
-      {summary && <div className="bg-store-stats" aria-label="Today in my store">
-        <div className="bg-store-main"><span>Sales today</span><strong>{peso(summary.todaySales)}</strong><span>Cash {peso(summary.todayCash)} · Utang {peso(summary.todayCredit)}</span></div>
-        <div><span>Profit today</span><strong>{peso(summary.todayProfit)}</strong></div>
-        <div><span>Utang collected today</span><strong>{peso(summary.todayCollected)}</strong></div>
-        <div><span>Sales this month</span><strong>{peso(summary.monthSales)}</strong></div>
-        <div><span>Profit this month</span><strong>{peso(summary.monthProfit)}</strong></div>
-      </div>}
       <div className="bg-subtabs bg-subtabs-grid" role="tablist" aria-label="My Store sections">
-        {[['sell', 'Sell'], ['stock', `Stock${needs.length ? ` (${needs.length})` : ''}`], ['utang', 'Utang']].map(([id, label]) =>
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setNotice(''); setError('') }}>{label}</button>)}
+        {[['voice', 'Voice'], ['sell', 'Sell'], ['stock', `Stock${needs.length ? ` (${needs.length})` : ''}`], ['utang', 'Utang']].map(([id, label]) =>
+          <button key={id} type="button" role="tab" aria-selected={tab === id} disabled={busy} onClick={() => { if (mic.listening) mic.stop(); setTab(id); setNotice(''); setError('') }}>{label}</button>)}
       </div>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <BuddyReply reply={reply} />
       {!data && !error && <p>Loading your store…</p>}
 
-      {data && tab === 'sell' && <>
+      {data && (tab === 'voice' || tab === 'sell') && <>
         {items.length === 0 && <div className="bg-shopping-panel"><h2>Start with your stock</h2><p>Your store has no items yet. After shopping, tap “Add this cart to My Store stock” in Shopping, or add items one by one in Stock.</p><button type="button" className="bg-secondary-button" onClick={() => setTab('stock')}>Open Stock</button></div>}
-        {items.length > 0 && <>
+        {(items.length > 0 || customers.length > 0) && <>
           <div className="bg-subtabs bg-subtabs-2 bg-store-kind" role="group" aria-label="Kind of sale">
             <button type="button" aria-selected={kind === 'cash'} aria-pressed={kind === 'cash'} onClick={() => setKind('cash')}>Cash sale</button>
             <button type="button" aria-selected={kind === 'credit'} aria-pressed={kind === 'credit'} onClick={() => setKind('credit')}>Utang</button>
@@ -279,7 +280,8 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
             <datalist id="bg-store-people">{customers.map(c => <option key={c.id} value={c.name} />)}</datalist>
           </label>}
 
-          {aiAllowed ? <SmartAIVoice allowed mode="store" onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} /> : <>
+        </>}
+          {tab === 'voice' && (aiAllowed ? <SmartAIVoice allowed mode="store" onBeforeStart={beforeVoice} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} /> : <>
           <div className="bg-mic-wrap">
             <button type="button" className={`bg-mic ${mic.listening ? 'is-recording' : 'is-ready'}`} aria-pressed={mic.listening} aria-label={mic.listening ? 'Stop Recording' : 'Store Mic'} onClick={mic.listening ? mic.stop : startMic}>
               <span className="bg-mic-ring" aria-hidden="true" /><span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />
@@ -304,7 +306,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
             <p>“<b>Bayad ni</b> Aling Nena 50” when she pays.</p>
             <p>Say the item as it is named in your Stock. Tap the mic again to stop, check the list, then save. Voice needs internet; tapping the items below works the same way.</p>
           </details>
-          </>}
+          </>)}
 
           {payDraft && <div className="bg-shopping-panel" aria-label="Payment heard">
             <h2>Utang payment</h2>
@@ -315,6 +317,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
             <button type="button" className="bg-secondary-button" onClick={() => { setPayDraft(null); payId.current = '' }}>Cancel</button>
           </div>}
 
+          {tab === 'sell' && items.length > 0 && <>
           <h3 className="bg-store-label">Tap an item to add it</h3>
           <div className="bg-store-chips">
             {quick.map(item => <button key={item.id} type="button" data-state={stockState(item)} onClick={() => addLine(item)}>
@@ -327,6 +330,8 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
               {items.filter(i => !quick.includes(i)).map(i => <option key={i.id} value={i.id}>{i.name} · {num(i.stock)} left</option>)}
             </select>
           </label>}
+
+          </>}
 
           {lines.length > 0 && <div className="bg-store-draft" aria-label="This sale">
             <h3 className="bg-store-label">{kind === 'credit' ? `Utang${customerName.trim() ? ` · ${customerName.trim()}` : ''}` : 'Cash sale'}</h3>
@@ -365,7 +370,6 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
             </details>)}
           </div>
           <p className="text-soft">Profit is selling price minus capital. Utang counts as a sale on the day it was taken, even while unpaid. For your own records only; not an official receipt or tax document.</p>
-        </>}
       </>}
 
       {data && tab === 'stock' && <>
@@ -396,11 +400,18 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
 
       {data && tab === 'utang' && <>
         <div className="bg-history-total"><span>Total utang to collect</span><strong>{peso(receivable)}</strong><span>{customers.filter(c => c.balance > 0).length} {customers.filter(c => c.balance > 0).length === 1 ? 'person' : 'people'} with utang</span></div>
-        {customers.length === 0 && <p>No utang yet. In Sell, choose Utang or say “Utang ni …” and it will be listed here under that person’s name.</p>}
+        {customers.length === 0 && <p>No utang yet. In Sell, choose Utang, or open Voice and say “Utang ni …” and it will be listed here under that person’s name.</p>}
         <div className="bg-history-list">
           {[...customers].sort((a, b) => b.balance - a.balance).map(c => <CustomerCard key={c.id} customer={c} today={data.today} busy={busy} onPay={pay} />)}
         </div>
       </>}
+      {summary && <div className="bg-store-stats" aria-label="Today in my store">
+        <div className="bg-store-main"><span>Sales today</span><strong>{peso(summary.todaySales)}</strong><span>Cash {peso(summary.todayCash)} · Utang {peso(summary.todayCredit)}</span></div>
+        <div><span>Profit today</span><strong>{peso(summary.todayProfit)}</strong></div>
+        <div><span>Utang collected today</span><strong>{peso(summary.todayCollected)}</strong></div>
+        <div><span>Sales this month</span><strong>{peso(summary.monthSales)}</strong></div>
+        <div><span>Profit this month</span><strong>{peso(summary.monthProfit)}</strong></div>
+      </div>}
     </section>
   )
 }

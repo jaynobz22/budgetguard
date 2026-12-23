@@ -1,3 +1,5 @@
+import { selectFilipinoVoice } from '../lib/buddy-voice.mjs'
+
 // Instant beep feedback using the Web Audio API (no external files).
 // One shared audio context: phones allow only a few, and a new one per beep goes silent.
 let audio = null
@@ -57,25 +59,55 @@ export function playDetectBeep(type = 'success') {
 // The buddy also says its answer out loud on the phone speaker, unless switched off.
 const VOICE_KEY = 'budgetGuard_buddyVoice'
 let speakingUntil = 0
+let speechRequest = 0
+let speechTimer = null
 export const buddyVoiceOn = () => localStorage.getItem(VOICE_KEY) !== 'false'
-export const setBuddyVoice = on => localStorage.setItem(VOICE_KEY, on ? 'true' : 'false')
+export const setBuddyVoice = on => {
+  localStorage.setItem(VOICE_KEY, on ? 'true' : 'false')
+  if (!on) { speechRequest++; clearTimeout(speechTimer); window.speechSynthesis?.cancel(); speakingUntil = 0 }
+}
 // While the buddy talks (and a moment after), the mic must not take its words as a new command.
 export const isBuddySpeaking = () => Date.now() < speakingUntil
 
-export function speakBuddy(text) {
+function voiceReady(synth) {
+  const voice = selectFilipinoVoice(synth.getVoices())
+  if (voice) return Promise.resolve(voice)
+  return new Promise(resolve => {
+    let timer
+    const finish = () => {
+      clearTimeout(timer)
+      synth.removeEventListener?.('voiceschanged', changed)
+      resolve(selectFilipinoVoice(synth.getVoices()))
+    }
+    const changed = () => { if (selectFilipinoVoice(synth.getVoices())) finish() }
+    synth.addEventListener?.('voiceschanged', changed)
+    timer = setTimeout(finish, 1200)
+  })
+}
+
+export async function speakBuddy(text) {
   if (localStorage.getItem('budgetGuard_soundEnabled') === 'false' || !buddyVoiceOn()) return
   const synth = window.speechSynthesis
-  if (!synth || !window.SpeechSynthesisUtterance || !text) return
+  const report = available => window.dispatchEvent(new CustomEvent('budgetguard-buddy-voice', { detail: available }))
+  if (!synth || !window.SpeechSynthesisUtterance || !text) { report(false); return }
+  const request = ++speechRequest
+  clearTimeout(speechTimer)
   try {
+    const voice = await voiceReady(synth)
+    if (request !== speechRequest || !buddyVoiceOn()) return
+    report(Boolean(voice))
+    if (!voice) return // Keep beep + pop-up instead of reading Filipino words in an English accent.
     const words = new SpeechSynthesisUtterance(String(text).replace(/[!]/g, ''))
-    const voice = synth.getVoices().find(v => /^(fil|tl)/i.test(v.lang))
-    if (voice) words.voice = voice
-    words.lang = voice?.lang || 'fil-PH'
-    words.rate = 1.05
+    words.voice = voice
+    words.lang = voice.lang || 'fil-PH'
+    words.rate = 1
     words.volume = 1
     speakingUntil = Date.now() + 3000
     words.onend = words.onerror = () => { speakingUntil = Date.now() + 700 }
     synth.cancel()
-    setTimeout(() => synth.speak(words), 320) // right after the beep
-  } catch (_) { speakingUntil = 0 }
+    speechTimer = setTimeout(() => {
+      if (request === speechRequest && buddyVoiceOn() && localStorage.getItem('budgetGuard_soundEnabled') !== 'false') synth.speak(words)
+      else speakingUntil = 0
+    }, 320) // right after the beep
+  } catch (_) { speakingUntil = 0; report(false) }
 }

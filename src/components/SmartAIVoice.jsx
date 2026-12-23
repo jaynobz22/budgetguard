@@ -5,7 +5,7 @@ import SmartAIUpgradeModal from './SmartAIUpgradeModal'
 import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
 import { aiVoiceReply, failReply, unclearReply } from '../lib/buddyReply.mjs'
 
-export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage }) {
+export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage, onBeforeStart }) {
   const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
   const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
@@ -56,6 +56,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
 
   const start = async () => {
     if (!allowed) { setUpgrade(true); return }
+    if (onBeforeStart?.() === false) return
     if (!navigator.onLine) { setError('AI voice needs internet. Nothing was recorded.'); return }
     setError(''); setNotice(''); setTranscript(''); words.current = ''; chunks.current = []; audio.current = null
     requestId.current = crypto.randomUUID(); wanted.current = true
