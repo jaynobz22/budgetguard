@@ -36,7 +36,7 @@ export function publicUser(row, now = Date.now()) {
   const plan = planOf(row, now), basePlan = basePlanOf(row, now), aiTrial = trialActive(row, now);
   const trialUses = Math.max(0, Number(row?.trial_ai_uses) || 0);
   const dailyAiUses = Math.max(0, Number(row?.daily_ai_uses) || 0);
-  return { isPaymentAdmin: row.is_payment_admin === true, id: row.id, fullName: row.full_name, email: row.email, plan, basePlan,
+  return { isPaymentAdmin: row.is_payment_admin === true, id: row.id, fullName: row.full_name, referralCode: row.referral_code || null, email: row.email, plan, basePlan,
     planUntil: plan === 'smart_ai' ? row.smart_ai_until : plan === 'smart_ai_trial' ? row.smart_ai_trial_expires_at : plan === 'premium' ? row.premium_until : plan === 'pro' ? row.pro_until : null,
     proUntil: row.pro_until || null, premiumUntil: row.premium_until || null, smartAiUntil: row.smart_ai_until || null,
     aiTrial, trialStartedAt: row.smart_ai_trial_started_at || null, trialEndsAt: row.smart_ai_trial_expires_at || null,

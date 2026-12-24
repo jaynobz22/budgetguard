@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import QuickShareQR from './QuickShareQR'
 import SettingsBar from './SettingsBar'
 
-export default function BudgetGuardHeader() {
+export default function BudgetGuardHeader({ user }) {
   const [showSettings, setShowSettings] = useState(false)
 
   return (
@@ -16,14 +17,18 @@ export default function BudgetGuardHeader() {
             </span>
           </div>
         </div>
-        <button
-          onClick={() => setShowSettings((v) => !v)}
-          className="p-2 rounded-lg bg-panel border border-edge text-accent-bright min-h-[38px] min-w-[38px]"
-          aria-label="Settings"
-          aria-expanded={showSettings}
-        >
-          ⚙
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {user && <QuickShareQR user={user} />}
+          <button
+            type="button"
+            onClick={() => setShowSettings((v) => !v)}
+            className="rounded-lg bg-panel border border-edge text-accent-bright w-[38px] h-[38px] inline-flex items-center justify-center shrink-0"
+            aria-label="Settings"
+            aria-expanded={showSettings}
+          >
+            ⚙
+          </button>
+        </div>
       </div>
       <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">Your Smart Shopping &amp; Business Buddy</p>
       {showSettings && <SettingsBar />}

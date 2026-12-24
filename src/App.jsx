@@ -1,4 +1,3 @@
-import QuickShareQR from './components/QuickShareQR'
 import { prependCartItem, undoNewestItem } from './lib/cart-order.mjs'
 import { mergeShoppingState, shelfTotal } from './lib/number-entry.mjs'
 import { captureReferral } from './lib/referral.mjs'
@@ -241,8 +240,7 @@ function App() {
   return (
     <>
     <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
-      <BudgetGuardHeader />
-      <QuickShareQR user={user} />
+      <BudgetGuardHeader user={user} />
       <OfflineNotice />
       <SmartAIBanner user={user} onUpgrade={() => upgrade('smart_ai')} />
 

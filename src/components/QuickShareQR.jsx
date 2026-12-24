@@ -38,7 +38,20 @@ export default function QuickShareQR({ user, onLogin }) {
     return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', key); previous?.focus() }
   }, [open])
   return <>
-    <button type="button" className="bg-primary-button bg-quick-share" onClick={() => setOpen(true)}>▦ Share My QR</button>
+    <button
+      type="button"
+      className="rounded-lg bg-panel border border-edge text-accent-bright w-[38px] h-[38px] inline-flex items-center justify-center shrink-0 bg-quick-share-icon"
+      aria-label="Share My QR"
+      title="Share My QR"
+      onClick={() => setOpen(true)}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h3M20 20h.01" />
+      </svg>
+    </button>
     {open && createPortal(<div className="bg-pay-backdrop"><section ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Share My QR" className="bg-pay-dialog bg-payment bg-quick-dialog">
       <button type="button" className="bg-pay-close" aria-label="Close share QR" onClick={() => setOpen(false)}>×</button>
       <h2>Scan &amp; Join BudgetGuard</h2>

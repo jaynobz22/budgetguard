@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetguard-v15-quick-share-single-voice';
+const CACHE_NAME = 'budgetguard-v16-compact-qr-icon';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
