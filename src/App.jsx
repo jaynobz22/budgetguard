@@ -25,7 +25,7 @@ import PurchaseHistory, { SavePurchase } from './components/PurchaseHistory'
 import StorePanel, { StockFromCart } from './components/StorePanel'
 import { DEFAULT_RESELLER } from './lib/reseller.mjs'
 import { canUse } from '../payments/rules.mjs'
-import { getActiveStore, STORE_CHANGED_EVENT } from './lib/priceStore'
+import { getActiveStore, setActiveStore, STORE_CHANGED_EVENT } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
 
@@ -169,6 +169,20 @@ function App() {
   }
   // Reseller estimates stay off for anyone without Premium, even if it was on before the plan ended.
   const resellerSettings = canResell ? reseller : { ...reseller, enabled: false }
+  const applyVoiceSettings = settings => {
+    if (!settings) return
+    if (settings.budget !== undefined) setBudget(settings.budget)
+    if (settings.warningBuffer !== undefined) setWarningBuffer(settings.warningBuffer)
+    if (settings.storeName !== undefined) setActiveStore(settings.storeName)
+    if (canResell && (settings.resellerEnabled !== undefined || settings.cashMarkup !== undefined || settings.creditExtra !== undefined)) {
+      setReseller(prev => ({
+        ...prev,
+        ...(settings.resellerEnabled !== undefined ? { enabled: settings.resellerEnabled } : {}),
+        ...(settings.cashMarkup !== undefined ? { cashMarkup: settings.cashMarkup } : {}),
+        ...(settings.creditExtra !== undefined ? { creditExtra: settings.creditExtra } : {}),
+      }))
+    }
+  }
 
   const runningTotal = shelfTotal(cart)
 
@@ -338,7 +352,7 @@ function App() {
           </div>
           <div role="tabpanel" id={`panel-${shoppingTool}`} aria-labelledby={`tool-${shoppingTool}`}>
             {shoppingTool === 'voice' && (aiAllowed
-              ? <SmartAIVoice allowed mode="cart" onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
+              ? <SmartAIVoice allowed mode="cart" reseller={resellerSettings} onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onApplySettings={applyVoiceSettings} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
               : <VoiceInput onAddItem={(name, qty, price, unit) => addItem(name, qty, price, unit, true)} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />)}
             {shoppingTool === 'scan' && <>
             <SmartAIScanner allowed={canUse(user.plan, 'ai_camera')} canStore={canStore} reseller={reseller}

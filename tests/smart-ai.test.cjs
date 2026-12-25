@@ -162,3 +162,70 @@ test('Gemini retries once after two seconds on rate limit, then uses the fallbac
   assert.equal(result.model, 'gemini-3.1-flash-lite'); assert.deepEqual(waits, [2000]);
   assert.match(urls[0], /gemini-3\.5-flash-lite/); assert.match(urls[1], /gemini-3\.5-flash-lite/); assert.match(urls[2], /gemini-3\.1-flash-lite/);
 });
+test('SMART AI voice parses shopping_settings confirmation preview and gates reseller to Premium/SMART AI', async () => {
+  await db.query(`DELETE FROM bg_ai_actions WHERE user_id IN (1, 2)`);
+  mock({ action: 'shopping_settings', confidence: 0.96, message: 'Budget set', customer_name: '', amount: 0, items: [], budget: 3000, store_name: 'Gaisano Calinan', warning_buffer: 2500 });
+  const res = await call('/api/ai/voice', { token: 'trial', method: 'POST', body: { ...voice(500, 'cart'), transcript: 'budget ko 3000 sa Gaisano Calinan warning 2500' } });
+  assert.equal(res.status, 200);
+  assert.equal(res.data.saved, false);
+  assert.equal(res.data.needsConfirmation, true);
+  assert.equal(res.data.action, 'shopping_settings');
+  assert.deepEqual(res.data.settings, { budget: 3000, warningBuffer: 2500, storeName: 'Gaisano Calinan' });
+  const replay = await call('/api/ai/voice', { token: 'trial', method: 'POST', body: { ...voice(500, 'cart'), transcript: 'budget ko 3000 sa Gaisano Calinan warning 2500' } });
+  assert.equal(replay.data.replay, true);
+  assert.equal(replay.data.needsConfirmation, true);
+
+  mock({ action: 'shopping_settings', confidence: 0.95, message: 'Reseller on', customer_name: '', amount: 0, items: [], reseller_enabled: true, cash_markup: 25, credit_extra: 5 });
+  const blocked = await call('/api/ai/voice', { token: 'trial', method: 'POST', body: { ...voice(501, 'cart'), transcript: 'i-on ang reseller mode 25 percent cash' } });
+  assert.equal(blocked.status, 200);
+  assert.equal(blocked.data.saved, false);
+  assert.equal(blocked.data.needsConfirmation, undefined);
+  assert.equal(blocked.data.upgrade, 'premium');
+
+  const allowed = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(502, 'cart'), transcript: 'i-on ang reseller mode 25 percent cash 5 percent utang' } });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.data.needsConfirmation, true);
+  assert.deepEqual(allowed.data.settings, { resellerEnabled: true, cashMarkup: 25, creditExtra: 5 });
+
+  const wrongMode = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(503, 'store'), transcript: 'budget ko 3000' } });
+  assert.equal(wrongMode.data.saved, false);
+  assert.equal(wrongMode.data.needsConfirmation, undefined);
+});
+test('SMART AI voice prepares store_stock_add preview without writing to stock until confirmed', async () => {
+  mock({ action: 'store_stock_add', confidence: 0.97, message: 'Add stock', customer_name: '', amount: 0, items: [{ name: 'Sardinas', qty: 12, unit_price: 22, unit: 'pcs' }] });
+  const preview = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(504, 'store'), transcript: 'dagdag stock 12 sardinas puhunan 22', cashMarkup: 25, creditExtra: 5 } });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.data.saved, false);
+  assert.equal(preview.data.needsConfirmation, true);
+  assert.equal(preview.data.action, 'store_stock_add');
+  assert.equal(preview.data.items[0].cashPrice, 27.5);
+  assert.equal(preview.data.items[0].creditPrice, 28.6);
+  assert.equal(preview.data.items[0].existingStock, 18);
+  assert.equal(Number((await db.query('SELECT stock FROM bg_store_items WHERE id=$1', [uuid(50)])).rows[0].stock), 18);
+
+  const confirmed = await call('/api/store/stock', { token: 'smart', method: 'POST', body: { id: preview.data.requestId, items: preview.data.items, cashMarkup: preview.data.cashMarkup, creditExtra: preview.data.creditExtra } });
+  assert.equal(confirmed.status, 201);
+  assert.equal(Number((await db.query('SELECT stock FROM bg_store_items WHERE id=$1', [uuid(50)])).rows[0].stock), 30);
+});
+test('SMART AI voice prepares store_item_edit preview for prices and low-stock alert without saving early', async () => {
+  mock({ action: 'store_item_edit', confidence: 0.95, message: 'Edit sardinas', customer_name: '', amount: 0, items: [], target_name: 'sardinas', cash_price: 28, credit_price: 30, low_at: 3 });
+  const preview = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(505, 'store'), transcript: 'presyo ng sardinas cash 28 utang 30 alert 3' } });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.data.saved, false);
+  assert.equal(preview.data.needsConfirmation, true);
+  assert.equal(preview.data.action, 'store_item_edit');
+  assert.equal(preview.data.after.cashPrice, 28);
+  assert.equal(preview.data.after.creditPrice, 30);
+  assert.equal(preview.data.after.lowAt, 3);
+  assert.equal(Number((await db.query('SELECT cash_price FROM bg_store_items WHERE id=$1', [uuid(50)])).rows[0].cash_price), 27.5);
+
+  const confirmed = await call(`/api/store/items/${preview.data.itemId}`, { token: 'smart', method: 'PATCH', body: preview.data.after });
+  assert.equal(confirmed.status, 200);
+  const updated = (await db.query('SELECT cash_price::float8 AS cash, credit_price::float8 AS credit, low_at::float8 AS low FROM bg_store_items WHERE id=$1', [uuid(50)])).rows[0];
+  assert.deepEqual(updated, { cash: 28, credit: 30, low: 3 });
+
+  mock({ action: 'store_item_edit', confidence: 0.95, message: 'Edit unknown', customer_name: '', amount: 0, items: [], target_name: 'hindi mahanap', cash_price: 20 });
+  const missing = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(506, 'store'), transcript: 'presyo ng hindi mahanap 20' } });
+  assert.equal(missing.status, 422);
+  assert.equal(missing.data.saved, false);
+});

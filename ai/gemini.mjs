@@ -12,11 +12,19 @@ const scanSchema = {
 const voiceSchema = {
   type: 'OBJECT', required: ['action', 'confidence', 'message', 'items', 'customer_name', 'amount'],
   properties: {
-    action: { type: 'STRING', enum: ['cart_add', 'cash_sale', 'credit_sale', 'utang_payment', 'clarification'] },
+    action: {
+      type: 'STRING',
+      enum: ['cart_add', 'shopping_settings', 'cash_sale', 'credit_sale', 'utang_payment', 'store_stock_add', 'store_item_edit', 'clarification'],
+    },
     confidence: { type: 'NUMBER' }, message: { type: 'STRING' }, customer_name: { type: 'STRING' }, amount: { type: 'NUMBER' },
     items: { type: 'ARRAY', items: { type: 'OBJECT', required: ['name', 'qty', 'unit_price'], properties: {
-      name: { type: 'STRING' }, qty: { type: 'NUMBER' }, unit_price: { type: 'NUMBER' },
+      name: { type: 'STRING' }, qty: { type: 'NUMBER' }, unit_price: { type: 'NUMBER' }, unit: { type: 'STRING' },
     } } },
+    budget: { type: 'NUMBER' }, warning_buffer: { type: 'NUMBER' }, store_name: { type: 'STRING' },
+    reseller_enabled: { type: 'BOOLEAN' }, cash_markup: { type: 'NUMBER' }, credit_extra: { type: 'NUMBER' },
+    target_name: { type: 'STRING' }, new_name: { type: 'STRING' },
+    cost: { type: 'NUMBER' }, cash_price: { type: 'NUMBER' }, credit_price: { type: 'NUMBER' },
+    stock: { type: 'NUMBER' }, low_at: { type: 'NUMBER' }, unit: { type: 'STRING' },
   },
 };
 
@@ -28,7 +36,13 @@ function bodyFor(kind, input) {
     ] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: scanSchema, temperature: 0 },
   };
-  const instruction = `Understand a casual Taglish, Tagalog, Bisaya/Cebuano, or English BudgetGuard command without requiring keywords. Choose exactly one action: cart_add for grocery items with quantities and shelf unit prices; cash_sale for store items sold cash; credit_sale for store items taken as utang with a customer name; utang_payment for a named customer's payment amount; or clarification when details are missing or ambiguous. Do not invent prices for store sales. Return items with name, qty and unit_price (0 for store actions), customer_name and amount (0 when not applicable), a short user-safe message, and confidence 0–1. ${input.mode === 'store' ? 'Only store actions are allowed.' : 'Only cart_add or clarification is allowed.'}`;
+  const modeRules = input.mode === 'store'
+    ? `Only store actions (cash_sale, credit_sale, utang_payment, store_stock_add, store_item_edit) or clarification are allowed.
+- Use store_stock_add when adding new stock or restocking items with capital/puhunan: put each item in items with name, qty, unit_price as the capital/puhunan per unit, and optional unit; ask clarification if quantity or capital is missing.
+- Use store_item_edit when updating an existing store item's name, cost/puhunan, cash_price, credit_price (utang price), stock count, or low_at alert threshold: set target_name to the item name and include ONLY the fields being changed (new_name, cost, cash_price, credit_price, stock, low_at, unit). Omit unchanged fields.`
+    : `Only cart_add, shopping_settings, or clarification is allowed.
+- Use shopping_settings when setting budget limit, warning buffer, active store/branch name, or reseller mode and markup percentages (cash_markup, credit_extra). Include ONLY the fields actually mentioned by the user (budget, warning_buffer, store_name, reseller_enabled, cash_markup, credit_extra) and omit unmentioned fields.`;
+  const instruction = `Understand a casual Taglish, Tagalog, Bisaya/Cebuano, or English BudgetGuard command without requiring keywords. Choose exactly one action: cart_add for grocery items with quantities and shelf unit prices; shopping_settings for budget, store name, warning buffer, or reseller mode/markups; cash_sale for store items sold cash; credit_sale for store items taken as utang with a customer name; utang_payment for a named customer's payment amount; store_stock_add for adding store stock with capital/puhunan; store_item_edit for editing an existing store item's price, cost, stock, or low-stock alert; or clarification when details are missing or ambiguous. Do not invent prices for store sales or capital for stock. Always include items (empty array [] when not applicable), customer_name ("" when not applicable), amount (0 when not applicable), a short user-safe message, and confidence 0-1. ${modeRules}`;
   const parts = [{ text: instruction }];
   if (input.audioBase64) parts.push({ inlineData: { mimeType: input.audioMime, data: input.audioBase64 } });
   else parts.push({ text: `Spoken transcript: ${input.transcript}` });

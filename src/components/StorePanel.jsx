@@ -283,7 +283,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
           </label>}
 
         </>}
-          {tab === 'voice' && (aiAllowed ? <SmartAIVoice allowed mode="store" onBeforeStart={beforeVoice} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} /> : <>
+          {tab === 'voice' && (aiAllowed ? <SmartAIVoice allowed mode="store" reseller={reseller} onBeforeStart={() => Boolean(data)} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} /> : <>
           <div className="bg-mic-wrap">
             <button type="button" className={`bg-mic ${mic.listening ? 'is-recording' : 'is-ready'}`} aria-pressed={mic.listening} aria-label={mic.listening ? 'Stop Recording' : 'Store Mic'} onClick={mic.listening ? mic.stop : startMic}>
               <span className="bg-mic-ring" aria-hidden="true" /><span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />

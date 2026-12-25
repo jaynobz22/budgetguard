@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { validRate, resaleSummary, resaleItem } from '../lib/reseller.mjs'
 const peso = n => `₱${n.toFixed(2)}`
 
 export default function ResellerPanel({ settings, onChange, cart, locked = false, onUpgrade }) {
   const [cash, setCash] = useState(String(settings.cashMarkup))
   const [credit, setCredit] = useState(String(settings.creditExtra))
+  useEffect(() => { setCash(String(settings.cashMarkup)) }, [settings.cashMarkup])
+  useEffect(() => { setCredit(String(settings.creditExtra)) }, [settings.creditExtra])
   const valid = validRate(cash) && validRate(credit)
   const summary = settings.enabled ? resaleSummary(cart, settings.cashMarkup, settings.creditExtra) : null
   const edit = (field, value) => {

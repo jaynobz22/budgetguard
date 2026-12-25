@@ -2,18 +2,130 @@ import VoiceMode from './VoiceMode'
 import { SPEECH_PAUSE_MS, watchSpeechPause } from '../lib/voice-silence.mjs'
 import { SINGLE_COMMAND_MS } from '../lib/voice-session.mjs'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { smartAiApi, blobBase64 } from '../lib/smartAi'
 import { playDetectBeep } from '../utils/feedbackSound'
 import SmartAIUpgradeModal from './SmartAIUpgradeModal'
 import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
-import { aiVoiceReply, failReply, unclearReply } from '../lib/buddyReply.mjs'
+import { aiVoiceReply, failReply, itemEditedReply, settingsSavedReply, stockAddedReply, unclearReply } from '../lib/buddyReply.mjs'
 
-export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage, onBeforeStart }) {
+const peso = n => `₱${(Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const num = n => Number(n).toLocaleString('en-PH', { maximumFractionDigits: 3 })
+
+async function storeApi(path, options = {}) {
+  const token = localStorage.getItem('budgetGuard_token') || ''
+  let res
+  try {
+    res = await fetch(path, { ...options, cache: 'no-store', headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` } })
+  } catch {
+    throw new Error('No connection. Nothing was saved yet; try again when you are online.')
+  }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || 'Request failed. Please try again.')
+  return data
+}
+
+function settingsRows(settings = {}) {
+  const rows = []
+  if (settings.budget !== undefined) rows.push(['Budget Limit', peso(settings.budget)])
+  if (settings.storeName !== undefined) rows.push(['Active Store', settings.storeName])
+  if (settings.warningBuffer !== undefined) rows.push(['Warning Buffer', peso(settings.warningBuffer)])
+  if (settings.resellerEnabled !== undefined) rows.push(['Reseller Mode', settings.resellerEnabled ? 'ON' : 'OFF'])
+  if (settings.cashMarkup !== undefined) rows.push(['Cash Markup', `${num(settings.cashMarkup)}%`])
+  if (settings.creditExtra !== undefined) rows.push(['Extra for Credit', `${num(settings.creditExtra)}%`])
+  return rows
+}
+
+function itemEditRows(before = {}, after = {}, patch = {}) {
+  const rows = []
+  if (patch.name !== undefined) rows.push(['Item Name', `${before.name} → ${after.name}`])
+  if (patch.unit !== undefined) rows.push(['Unit', `${before.unit} → ${after.unit}`])
+  if (patch.cost !== undefined) rows.push(['Capital each', `${peso(before.cost)} → ${peso(after.cost)}`])
+  if (patch.cashPrice !== undefined) rows.push(['Cash Price', `${peso(before.cashPrice)} → ${peso(after.cashPrice)}`])
+  if (patch.creditPrice !== undefined) rows.push(['Utang Price', `${peso(before.creditPrice)} → ${peso(after.creditPrice)}`])
+  if (patch.stock !== undefined) rows.push(['In Stock', `${num(before.stock)} → ${num(after.stock)} ${after.unit}`])
+  if (patch.lowAt !== undefined) rows.push(['Low-Stock Alert', `${num(before.lowAt)} → ${num(after.lowAt)} ${after.unit}`])
+  return rows
+}
+
+function ConfirmVoiceModal({ pending, busy, error, onConfirm, onCancel }) {
+  const panel = useRef(null)
+  useEffect(() => {
+    if (!pending) return
+    const previous = document.activeElement, overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    panel.current?.focus()
+    const key = e => {
+      if (e.key === 'Escape' && !busy) onCancel()
+      if (e.key === 'Tab' && panel.current) {
+        const nodes = [...panel.current.querySelectorAll('button')].filter(n => !n.disabled)
+        if (!nodes.length) return
+        if (e.shiftKey && (document.activeElement === nodes[0] || document.activeElement === panel.current)) { e.preventDefault(); nodes.at(-1)?.focus() }
+        else if (!e.shiftKey && document.activeElement === nodes.at(-1)) { e.preventDefault(); nodes[0]?.focus() }
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', key); previous?.focus() }
+  }, [pending, busy, onCancel])
+
+  if (!pending || typeof document === 'undefined') return null
+  const title = pending.action === 'shopping_settings'
+    ? 'I-confirm ang Shopping Settings'
+    : pending.action === 'store_stock_add'
+      ? 'I-confirm ang Idadagdag na Stock'
+      : `I-confirm ang Edit: ${pending.before?.name || 'Item'}`
+
+  return createPortal(
+    <div className="bg-pay-backdrop" onClick={e => { if (e.target === e.currentTarget && !busy) onCancel() }}>
+      <section ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="bg-pay-dialog bg-payment">
+        <button type="button" className="bg-pay-close" aria-label="Close confirmation" disabled={busy} onClick={onCancel}>×</button>
+        <p className="bg-ai-kicker">SAFE CONFIRM</p>
+        <h2>{title}</h2>
+        <p>I-check muna bago i-save:</p>
+        {pending.action === 'shopping_settings' && (
+          <dl className="bg-confirm-list">
+            {settingsRows(pending.settings).map(([label, val]) => (
+              <div key={label} className="bg-confirm-row"><dt>{label}</dt><dd>{val}</dd></div>
+            ))}
+          </dl>
+        )}
+        {pending.action === 'store_stock_add' && (
+          <>
+            <ul className="bg-confirm-list">
+              {(pending.items || []).map((it, idx) => (
+                <li key={`${it.name}-${idx}`} className="bg-confirm-stock">
+                  <strong>{it.name} · {num(it.qty)} {it.unit || 'pcs'}</strong>
+                  <span>Puhunan: {peso(it.unitPrice)} · Cash: {peso(it.cashPrice)} · Utang: {peso(it.creditPrice)}</span>
+                  <small>{it.existingStock !== null && it.existingStock !== undefined ? `May ${num(it.existingStock)} sa stock ngayon (idadagdag)` : 'Bagong item sa stock'}</small>
+                </li>
+              ))}
+            </ul>
+            <p className="text-soft">Gamit ang markup: +{num(pending.cashMarkup)}% cash / +{num((pending.cashMarkup || 0) + (pending.creditExtra || 0))}% utang.</p>
+          </>
+        )}
+        {pending.action === 'store_item_edit' && (
+          <dl className="bg-confirm-list">
+            {itemEditRows(pending.before, pending.after, pending.patch).map(([label, val]) => (
+              <div key={label} className="bg-confirm-row"><dt>{label}</dt><dd>{val}</dd></div>
+            ))}
+          </dl>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button type="button" className="bg-primary-button" disabled={busy} onClick={onConfirm}>{busy ? 'Sine-save…' : 'Confirm & Save'}</button>
+        <button type="button" className="bg-secondary-button" disabled={busy} onClick={onCancel}>Cancel</button>
+      </section>
+    </div>,
+    document.body,
+  )
+}
+
+export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgrade, onCartItems, onApplySettings, onStoreSaved, onUsage, onBeforeStart }) {
   const [voiceMode, setVoiceMode] = useState('single')
   const silence = useRef(null), pauseCleanup = useRef(null), stopping = useRef(false), finishRecognition = useRef(null)
   const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
   const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
+  const [pendingConfirm, setPendingConfirm] = useState(null), [confirmBusy, setConfirmBusy] = useState(false), [confirmError, setConfirmError] = useState('')
   const recorder = useRef(null), recognition = useRef(null), stream = useRef(null), chunks = useRef([]), audio = useRef(null)
   const [reply, say] = useBuddy()
   const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null)
@@ -35,22 +147,77 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
   const submit = async () => {
     setBusy(true); setError(''); setNotice('Understanding your command…')
     try {
-      const body = { requestId: requestId.current, mode, transcript: words.current.trim() }
+      const body = {
+        requestId: requestId.current, mode, transcript: words.current.trim(),
+        ...(reseller ? { cashMarkup: reseller.cashMarkup, creditExtra: reseller.creditExtra } : {}),
+      }
       if (audio.current?.size > 0 && audio.current.size <= 1400000) {
         body.audioBase64 = await blobBase64(audio.current); body.audioMime = audio.current.type || 'audio/webm'
       }
       if (!body.audioBase64 && !body.transcript) { setNotice(''); setError('I did not hear a command. Nothing was saved.'); say(unclearReply('', '', mode)); return }
       const result = await smartAiApi('/api/ai/voice', body)
+      onUsage?.()
+      if (result.needsConfirmation) {
+        setNotice(''); setError(''); setConfirmError('')
+        setPendingConfirm(result)
+        playDetectBeep('success')
+        return
+      }
       if (result.saved) {
         setNotice(result.message)
         if (result.items) onCartItems?.(result.items)
         if (mode === 'store') onStoreSaved?.()
       } else { setNotice(''); setError(result.message || 'Please clarify the command. Nothing was saved.') }
       say(aiVoiceReply(result, mode))
-      onUsage?.()
     } catch (e) {
       setNotice(''); setError(e.message); if (e.upgrade) setUpgrade(true); else say(failReply(e.message))
     } finally { setBusy(false); audio.current = null; cleanup() }
+  }
+
+  const confirmPending = async () => {
+    if (!pendingConfirm || confirmBusy) return
+    setConfirmBusy(true); setConfirmError('')
+    try {
+      if (pendingConfirm.action === 'shopping_settings') {
+        onApplySettings?.(pendingConfirm.settings)
+        const summary = settingsRows(pendingConfirm.settings).map(([k, v]) => `${k}: ${v}`).join(' · ')
+        setPendingConfirm(null)
+        setNotice(`Updated: ${summary}`)
+        say(settingsSavedReply(summary))
+      } else if (pendingConfirm.action === 'store_stock_add') {
+        const items = (pendingConfirm.items || []).map(({ name, qty, unitPrice, unit }) => ({ name, qty, unitPrice, unit: unit || 'pcs' }))
+        await storeApi('/api/store/stock', {
+          method: 'POST',
+          body: JSON.stringify({ id: pendingConfirm.requestId, items, cashMarkup: pendingConfirm.cashMarkup, creditExtra: pendingConfirm.creditExtra }),
+        })
+        const summary = items.map(it => `${num(it.qty)} ${it.unit} ${it.name}`).join(', ')
+        setPendingConfirm(null)
+        setNotice(`Added to stock: ${summary}`)
+        onStoreSaved?.()
+        say(stockAddedReply(summary))
+      } else if (pendingConfirm.action === 'store_item_edit') {
+        await storeApi(`/api/store/items/${pendingConfirm.itemId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(pendingConfirm.after),
+        })
+        const summary = itemEditRows(pendingConfirm.before, pendingConfirm.after, pendingConfirm.patch).map(([k, v]) => `${k}: ${v}`).join(' · ')
+        setPendingConfirm(null)
+        setNotice(`${pendingConfirm.after.name} updated.`)
+        onStoreSaved?.()
+        say(itemEditedReply(summary || pendingConfirm.after.name))
+      }
+    } catch (e) {
+      setConfirmError(e.message || 'Could not save changes. Please try again.')
+    } finally {
+      setConfirmBusy(false)
+    }
+  }
+
+  const cancelPending = () => {
+    if (confirmBusy) return
+    setPendingConfirm(null)
+    setConfirmError('')
+    setNotice('Kinansela ang pagbabago. Walang na-save.')
   }
 
   const stop = async () => {
@@ -147,7 +314,8 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
     {transcript && <p className="bg-store-heard">“{transcript}”</p>}
     {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
     <details className="bg-voice-help"><summary>AI voice tips & privacy</summary>
-    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Isang Utos automatically sends your command after about one second of silence. No second tap is needed, even when the phone has no live transcript if local audio detection is supported. Say the complete item, quantity and price before pausing. Tap Stop only if you want to send sooner; a 12-second limit is the fallback when a pause cannot be detected. Tuloy-tuloy allows up to 60 seconds and sends when you stop. Audio or its transcript is sent only after recording stops. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
+    <p className="text-xs text-soft">Say the item, quantity and price for Shopping (or say budget, store name, warning buffer, or reseller markup), or say a sale, customer, utang, new stock, or price/alert edit for My Store. Isang Utos automatically sends your command after about one second of silence. No second tap is needed, even when the phone has no live transcript if local audio detection is supported. Say the complete command before pausing. Tap Stop only if you want to send sooner; a 12-second limit is the fallback when a pause cannot be detected. Tuloy-tuloy allows up to 60 seconds and sends when you stop. Audio or its transcript is sent only after recording stops. Settings and stock/price edits open a Confirm pop-up before saving. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
+    <ConfirmVoiceModal pending={pendingConfirm} busy={confirmBusy} error={confirmError} onConfirm={confirmPending} onCancel={cancelPending} />
     <BuddyReply reply={reply} />
     <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />
   </section>

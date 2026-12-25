@@ -10,6 +10,9 @@ export const BUDDY_TITLES = {
   sale: 'Na-record ang benta, Boss!',
   utang: 'Na-lista ang utang, Boss!',
   paid: 'Na-record ang bayad, Boss!',
+  settings: 'Na-update na, Boss!',
+  stock: 'Na-dagdag sa stock, Boss!',
+  edited: 'Na-update ang paninda, Boss!',
   fail: 'Hindi natuloy, Boss',
 }
 // Each kind of answer has its own beep, so the shopper knows the result without looking.
@@ -58,6 +61,10 @@ export function storeSavedReply(kind, detail = '') {
   const title = kind === 'credit' ? BUDDY_TITLES.utang : kind === 'payment' ? BUDDY_TITLES.paid : BUDDY_TITLES.sale
   return { tone: 'ok', title, detail }
 }
+
+export const settingsSavedReply = (detail = '') => ({ tone: 'ok', title: BUDDY_TITLES.settings, detail: detail || 'Na-save ang shopping settings.' })
+export const stockAddedReply = (detail = '') => ({ tone: 'ok', title: BUDDY_TITLES.stock, detail })
+export const itemEditedReply = (detail = '') => ({ tone: 'ok', title: BUDDY_TITLES.edited, detail })
 
 // SMART AI voice: nothing is called understood unless the server says it was saved.
 export function aiVoiceReply(result, mode = 'cart', symbol = '₱') {

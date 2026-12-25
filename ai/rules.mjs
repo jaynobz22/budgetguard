@@ -38,7 +38,11 @@ export function voiceInput(body) {
   const audioBase64 = body?.audioBase64 ? base64(body.audioBase64, 2000000) : '';
   if (audioBase64 && !AUDIO_TYPES.has(audioMime)) throw new Error('This audio format is not supported.');
   if (!audioBase64 && transcript.length < 2) throw new Error('Say a command first.');
-  return { requestId: id(body?.requestId), mode: body.mode, transcript, audioBase64, audioMime };
+  return {
+    requestId: id(body?.requestId), mode: body.mode, transcript, audioBase64, audioMime,
+    cashMarkup: finite(body?.cashMarkup ?? 20, 0, 1000),
+    creditExtra: finite(body?.creditExtra ?? 5, 0, 1000),
+  };
 }
 
 export function cartItemInput(body) {
@@ -76,13 +80,46 @@ export function scanResult(payload) {
   return { saved: true, itemName, price: Math.round(price * 100) / 100, quantity, confidence };
 }
 
+const present = value => value !== undefined && value !== null && value !== '';
+
 export function voiceResult(payload) {
   const raw = modelJson(payload);
   const confidence = finite(raw?.confidence, 0, 1);
   const action = String(raw?.action || '');
   if (action === 'clarification' || confidence < 0.8) return { saved: false, action: 'clarification', message: clean(raw?.message, 300) || 'Please repeat with the item, quantity and other details.' };
-  if (!['cart_add', 'cash_sale', 'credit_sale', 'utang_payment'].includes(action)) throw new Error('AI requested an unsupported action. Nothing was saved.');
+  if (!['cart_add', 'shopping_settings', 'cash_sale', 'credit_sale', 'utang_payment', 'store_stock_add', 'store_item_edit'].includes(action)) throw new Error('AI requested an unsupported action. Nothing was saved.');
   const result = { saved: true, action, confidence, message: clean(raw?.message, 300) };
+
+  if (action === 'shopping_settings') {
+    const settings = {};
+    if (present(raw?.budget)) settings.budget = Math.round(finite(raw.budget, 0, 100000000) * 100) / 100;
+    if (present(raw?.warning_buffer)) settings.warningBuffer = Math.round(finite(raw.warning_buffer, 0, 100000000) * 100) / 100;
+    if (typeof raw?.store_name === 'string' && clean(raw.store_name, 80)) settings.storeName = clean(raw.store_name, 80);
+    if (typeof raw?.reseller_enabled === 'boolean') settings.resellerEnabled = raw.reseller_enabled;
+    if (present(raw?.cash_markup)) settings.cashMarkup = Math.round(finite(raw.cash_markup, 0, 1000) * 100) / 100;
+    if (present(raw?.credit_extra)) settings.creditExtra = Math.round(finite(raw.credit_extra, 0, 1000) * 100) / 100;
+    if (!Object.keys(settings).length) return { saved: false, action: 'clarification', message: result.message || 'Sabihin ang budget, tindahan, warning buffer, o reseller markup.' };
+    result.settings = settings;
+    return result;
+  }
+
+  if (action === 'store_item_edit') {
+    const targetName = clean(raw?.target_name, 120);
+    if (!storeKey(targetName)) throw new Error('The item name to edit was not clear. Nothing was saved.');
+    const patch = {};
+    if (typeof raw?.new_name === 'string' && storeKey(raw.new_name)) patch.name = clean(raw.new_name, 120);
+    if (typeof raw?.unit === 'string' && clean(raw.unit, 20)) patch.unit = clean(raw.unit, 20);
+    if (present(raw?.cost)) patch.cost = Math.round(finite(raw.cost, 0, 10000000) * 100) / 100;
+    if (present(raw?.cash_price)) patch.cashPrice = Math.round(finite(raw.cash_price, 0, 10000000) * 100) / 100;
+    if (present(raw?.credit_price)) patch.creditPrice = Math.round(finite(raw.credit_price, 0, 10000000) * 100) / 100;
+    if (present(raw?.stock)) patch.stock = Math.round(finite(raw.stock, 0, 100000000) * 1000) / 1000;
+    if (present(raw?.low_at)) patch.lowAt = Math.round(finite(raw.low_at, 0, 100000000) * 1000) / 1000;
+    if (!Object.keys(patch).length) return { saved: false, action: 'clarification', message: result.message || 'Sabihin kung aling presyo, stock, o alert ang babaguhin.' };
+    result.targetName = targetName;
+    result.patch = patch;
+    return result;
+  }
+
   if (action === 'utang_payment') {
     result.customerName = clean(raw?.customer_name, 80);
     result.amount = Math.round(finite(raw?.amount, 0.01, 100000000) * 100) / 100;
@@ -94,7 +131,8 @@ export function voiceResult(payload) {
     const name = clean(item?.name, 120);
     if (!storeKey(name)) throw new Error('An item name was not clear. Nothing was saved.');
     const line = { name, qty: finite(item?.qty, 0.001, 1000000) };
-    if (action === 'cart_add') line.unitPrice = Math.round(finite(item?.unit_price, 0, 10000000) * 100) / 100;
+    if (action === 'cart_add' || action === 'store_stock_add') line.unitPrice = Math.round(finite(item?.unit_price, 0, 10000000) * 100) / 100;
+    if (action === 'store_stock_add') line.unit = clean(item?.unit, 20) || 'pcs';
     return line;
   });
   if (action === 'credit_sale') {

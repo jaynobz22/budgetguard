@@ -363,3 +363,12 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-quick-share-icon { cursor: pointer; }
 .bg-quick-dialog { text-align: center; }
 .bg-quick-dialog .bg-aff-qr { width: min(300px, 100%); height: auto; margin: 12px auto; image-rendering: pixelated; }
+.bg-confirm-list { display: grid; gap: 8px; margin: 14px 0; padding: 12px; border: 1px solid var(--bg-line); border-radius: 14px; background: var(--bg-soft); list-style: none; }
+.bg-confirm-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--bg-line); }
+.bg-confirm-row:last-child { border-bottom: 0; }
+.bg-confirm-row dt { color: var(--bg-muted); font-weight: 600; }
+.bg-confirm-row dd { margin: 0; color: var(--bg-primary); font-weight: 750; text-align: right; overflow-wrap: anywhere; }
+.bg-confirm-stock { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--bg-line); font-size: 13px; }
+.bg-confirm-stock:last-child { border-bottom: 0; }
+.bg-confirm-stock span { color: var(--bg-primary); font-weight: 600; font-size: 12px; }
+.bg-confirm-stock small { color: var(--bg-muted); font-size: 11px; }

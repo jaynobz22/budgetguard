@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budgetguard-v17-auto-analyze-voice';
+const CACHE_NAME = 'budgetguard-v18-voice-confirm-settings-stock';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

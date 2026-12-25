@@ -1,5 +1,6 @@
 import { canUse } from '../payments/rules.mjs';
-import { manilaDate } from '../store/rules.mjs';
+import { manilaDate, sellPrices, itemPatch, storeKey } from '../store/rules.mjs';
+import { matchItem } from '../store/speech.mjs';
 import { scanInput, voiceInput, cartInput, scanResult, voiceResult, stockLines, exactCustomer, ESTIMATED_AI_COST } from './rules.mjs';
 import { callGemini } from './gemini.mjs';
 
@@ -106,11 +107,51 @@ export async function handleAi(request, env, ctx, sql, user, token, internal) {
     const parsed = voiceResult(response.payload);
     if (!parsed.saved) return await complete(sql, user, input.requestId, model, { ...parsed, kind, destination });
     if (input.mode === 'cart') {
+      if (parsed.action === 'shopping_settings') {
+        const s = parsed.settings;
+        const usesReseller = s.resellerEnabled !== undefined || s.cashMarkup !== undefined || s.creditExtra !== undefined;
+        if (usesReseller && !canUse(user.plan, 'reseller')) {
+          return await complete(sql, user, input.requestId, model, { saved: false, kind, destination, upgrade: 'premium', message: 'Reseller Mode & markup settings need Premium or SMART AI. Nothing was changed.' });
+        }
+        return await complete(sql, user, input.requestId, model, {
+          saved: false, needsConfirmation: true, kind, destination, action: 'shopping_settings',
+          requestId: input.requestId, settings: s, message: parsed.message || 'I-confirm ang pagbabago sa shopping settings.',
+        });
+      }
       if (parsed.action !== 'cart_add') return await complete(sql, user, input.requestId, model, { saved: false, kind, destination, message: 'That command belongs in My Store. Nothing was saved.' });
       const items = await insertCartItems(sql, user.id, parsed.items);
       return await complete(sql, user, input.requestId, model, { saved: true, kind, destination, items, message: `${items.length} ${items.length === 1 ? 'item' : 'items'} added to your grocery cart.` });
     }
-    if (parsed.action === 'cart_add') return await complete(sql, user, input.requestId, model, { saved: false, kind, destination, message: 'Use Shopping mode for grocery additions. Nothing was saved.' });
+    if (parsed.action === 'cart_add' || parsed.action === 'shopping_settings') return await complete(sql, user, input.requestId, model, { saved: false, kind, destination, message: 'Use Shopping mode for grocery and budget commands. Nothing was saved.' });
+    if (parsed.action === 'store_stock_add') {
+      const existing = await sql`SELECT name_key, stock::float8 AS stock FROM bg_store_items WHERE user_id=${user.id} LIMIT 2000`;
+      const byKey = new Map(existing.map(r => [r.name_key, Number(r.stock)]));
+      const previewItems = parsed.items.map(it => {
+        const prices = sellPrices(it.unitPrice, input.cashMarkup, input.creditExtra);
+        const key = storeKey(it.name);
+        return { ...it, ...prices, existingStock: byKey.has(key) ? byKey.get(key) : null };
+      });
+      return await complete(sql, user, input.requestId, model, {
+        saved: false, needsConfirmation: true, kind, destination, action: 'store_stock_add',
+        requestId: input.requestId, cashMarkup: input.cashMarkup, creditExtra: input.creditExtra,
+        items: previewItems, message: parsed.message || 'I-confirm ang idadagdag na stock.',
+      });
+    }
+    if (parsed.action === 'store_item_edit') {
+      const items = await sql`SELECT id, name, unit, cost::float8 AS cost, cash_price::float8 AS "cashPrice", credit_price::float8 AS "creditPrice", stock::float8 AS stock, low_at::float8 AS "lowAt" FROM bg_store_items WHERE user_id=${user.id} ORDER BY name LIMIT 2000`;
+      const matched = matchItem(parsed.targetName, items);
+      if (!matched) throw new Error(`No unique stock item named “${parsed.targetName}” was found. Nothing was saved.`);
+      const merged = { name: matched.name, unit: matched.unit, cost: matched.cost, cashPrice: matched.cashPrice, creditPrice: matched.creditPrice, stock: matched.stock, lowAt: matched.lowAt, ...parsed.patch };
+      const after = itemPatch(merged);
+      if (items.some(other => other.id !== matched.id && storeKey(other.name) === after.key)) {
+        throw new Error('Another item already has this name. Nothing was saved.');
+      }
+      return await complete(sql, user, input.requestId, model, {
+        saved: false, needsConfirmation: true, kind, destination, action: 'store_item_edit',
+        requestId: input.requestId, itemId: matched.id, before: matched, after, patch: parsed.patch,
+        message: parsed.message || `I-confirm ang pagbabago sa ${matched.name}.`,
+      });
+    }
     let saved;
     if (parsed.action === 'utang_payment') {
       const customers = await sql`SELECT id,name FROM bg_store_customers WHERE user_id=${user.id} ORDER BY name LIMIT 2000`;
