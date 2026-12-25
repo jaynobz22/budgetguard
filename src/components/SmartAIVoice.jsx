@@ -1,4 +1,5 @@
 import VoiceMode from './VoiceMode'
+import { SPEECH_PAUSE_MS, watchSpeechPause } from '../lib/voice-silence.mjs'
 import { SINGLE_COMMAND_MS } from '../lib/voice-session.mjs'
 import { useEffect, useRef, useState } from 'react'
 import { smartAiApi, blobBase64 } from '../lib/smartAi'
@@ -9,7 +10,7 @@ import { aiVoiceReply, failReply, unclearReply } from '../lib/buddyReply.mjs'
 
 export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCartItems, onStoreSaved, onUsage, onBeforeStart }) {
   const [voiceMode, setVoiceMode] = useState('single')
-  const silence = useRef(null)
+  const silence = useRef(null), pauseCleanup = useRef(null), stopping = useRef(false), finishRecognition = useRef(null)
   const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
   const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
@@ -18,7 +19,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
   const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null)
 
   const cleanup = () => {
-    clearTimeout(silence.current); clearTimeout(timeout.current); stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
+    clearTimeout(silence.current); clearTimeout(timeout.current); pauseCleanup.current?.(); pauseCleanup.current = null; stopping.current = false; finishRecognition.current?.(); finishRecognition.current = null; stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
     recognition.current?.abort(); recognition.current = null;
     const current = recorder.current
     if (current) { current.onstop = null; current.ondataavailable = null; if (current.state !== 'inactive') current.stop() }
@@ -26,7 +27,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
     setListening(false); wanted.current = false
   }
   useEffect(() => {
-    const hidden = () => { if (document.hidden && wanted.current) { cleanup(); setBusy(false); setError('AI voice stopped. No command was sent.') } }
+    const hidden = () => { if (document.hidden && (wanted.current || stopping.current)) { cleanup(); setBusy(false); setError('AI voice stopped. No command was sent.') } }
     document.addEventListener('visibilitychange', hidden)
     return () => { document.removeEventListener('visibilitychange', hidden); cleanup() }
   }, [])
@@ -52,17 +53,31 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
     } finally { setBusy(false); audio.current = null; cleanup() }
   }
 
-  const stop = () => {
-    if (!wanted.current) return
-    wanted.current = false; setListening(false); clearTimeout(timeout.current)
-    recognition.current?.stop(); recognition.current = null
+  const stop = async () => {
+    if (!wanted.current || stopping.current) return
+    stopping.current = true; wanted.current = false; setListening(false); setBusy(true)
+    setNotice('Understanding your command…')
+    clearTimeout(timeout.current); clearTimeout(silence.current)
+    pauseCleanup.current?.(); pauseCleanup.current = null
+    const currentRecognition = recognition.current
+    if (currentRecognition) {
+      // stop() may deliver its final transcript asynchronously before onend.
+      await new Promise(resolve => {
+        const timer = setTimeout(done, 600)
+        function done() { clearTimeout(timer); finishRecognition.current = null; resolve() }
+        finishRecognition.current = done
+        try { currentRecognition.stop() } catch { done() }
+      })
+    }
+    if (!stopping.current) return // cancelled by navigation or hiding the page
+    recognition.current = null
     const current = recorder.current
     if (current && current.state !== 'inactive') current.stop()
-    else { cleanup(); submit() }
+    else submit()
   }
 
   const start = async () => {
-    if (wanted.current || busy) return
+    if (wanted.current || stopping.current || busy) return
     if (!allowed) { setUpgrade(true); return }
     if (onBeforeStart?.() === false) return
     if (!navigator.onLine) { setError('AI voice needs internet. Nothing was recorded.'); return }
@@ -72,6 +87,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
       stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
       if (!wanted.current) { cleanup(); return }
       playDetectBeep('start'); setListening(true)
+      if (voiceMode === 'single') pauseCleanup.current = watchSpeechPause(stream.current, stop)
       if (window.MediaRecorder) {
         const current = new MediaRecorder(stream.current); recorder.current = current
         current.ondataavailable = event => { if (event.data.size) chunks.current.push(event.data) }
@@ -86,17 +102,23 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
       if (Recognition) {
         const current = new Recognition(); recognition.current = current
         current.lang = lang; current.continuous = true; current.interimResults = true
-        const handled = new Set()
         current.onresult = event => {
-          if (!wanted.current) return
+          if (recognition.current !== current || (!wanted.current && !stopping.current)) return
           clearTimeout(silence.current)
-          let interim = ''
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const text = event.results[i][0].transcript
-            if (event.results[i].isFinal) { if (!handled.has(i)) { handled.add(i); words.current += ` ${text}` } } else interim += ` ${text}`
+          // Rebuild from indexed results, including the latest interim phrase;
+          // repeated final events must not duplicate the command.
+          const phrases = Array.from(event.results, result => result[0].transcript)
+          words.current = phrases.join(' ').trim()
+          setTranscript(words.current)
+          if (wanted.current && voiceMode === 'single' && words.current) silence.current = setTimeout(stop, SPEECH_PAUSE_MS)
+        }
+        current.onend = () => {
+          if (recognition.current !== current) return
+          if (stopping.current) finishRecognition.current?.()
+          else {
+            recognition.current = null
+            if (wanted.current && voiceMode === 'single' && words.current.trim()) stop()
           }
-          setTranscript(`${words.current} ${interim}`.trim())
-          if (voiceMode === 'single' && words.current.trim() && !interim.trim()) silence.current = setTimeout(stop, 800)
         }
         current.onerror = event => { if (event.error !== 'no-speech' && !recorder.current) setError('Speech transcription stopped. You can still try again.') }
         try { current.start() } catch { current.abort() }
@@ -118,14 +140,14 @@ export default function SmartAIVoice({ allowed, mode = 'cart', onUpgrade, onCart
           ? <svg viewBox="0 0 24 24" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
           : <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></svg>}</span>
       </button>
-      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? 'Listening… tap to stop and send' : 'Tap AI Mic and speak naturally'}</p>
+      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? (voiceMode === 'single' ? 'Listening… pause to analyze automatically' : 'Listening… tap to stop and send') : 'Tap AI Mic and speak naturally'}</p>
     </div>
     <VoiceMode mode={voiceMode} onChange={setVoiceMode} disabled={listening || busy} />
     <BuddyVoiceToggle />
     {transcript && <p className="bg-store-heard">“{transcript}”</p>}
     {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
     <details className="bg-voice-help"><summary>AI voice tips & privacy</summary>
-    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Isang Utos automatically stops after your spoken phrase and sends it to Gemini. If transcription is unavailable, tap Stop to send, or it stops after 12 seconds. Tuloy-tuloy allows up to 60 seconds and sends when you stop. Audio or its transcript is sent only after recording stops. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
+    <p className="text-xs text-soft">Say the item, quantity and price for Shopping, or the sale, customer and utang details for My Store. Isang Utos automatically sends your command after about one second of silence. No second tap is needed, even when the phone has no live transcript if local audio detection is supported. Say the complete item, quantity and price before pausing. Tap Stop only if you want to send sooner; a 12-second limit is the fallback when a pause cannot be detected. Tuloy-tuloy allows up to 60 seconds and sends when you stop. Audio or its transcript is sent only after recording stops. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
     <BuddyReply reply={reply} />
     <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />
   </section>
