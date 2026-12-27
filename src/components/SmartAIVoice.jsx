@@ -119,7 +119,7 @@ function ConfirmVoiceModal({ pending, busy, error, onConfirm, onCancel }) {
   )
 }
 
-export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgrade, onCartItems, onApplySettings, onStoreSaved, onUsage, onBeforeStart }) {
+export default function SmartAIVoice({ allowed, unlimitedCredits = false, mode = 'cart', reseller, onUpgrade, onCartItems, onApplySettings, onStoreSaved, onUsage, onBeforeStart }) {
   const [voiceMode, setVoiceMode] = useState('single')
   const silence = useRef(null), pauseCleanup = useRef(null), stopping = useRef(false), finishRecognition = useRef(null)
   const [listening, setListening] = useState(false), [busy, setBusy] = useState(false), [elapsedSec, setElapsedSec] = useState(0)
@@ -300,7 +300,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgra
   }
 
   return <section className={`bg-ai-voice ${mode === 'store' ? 'is-store' : ''}`} aria-label={mode === 'store' ? 'SMART AI Store Voice' : 'SMART AI Voice'}>
-    <p className="bg-ai-kicker">PATTERN-FREE AI VOICE · 1 CREDIT / COMMAND · 15S MAX</p>
+    <p className="bg-ai-kicker">{unlimitedCredits ? 'PATTERN-FREE AI VOICE · UNLI CREDITS · 15S MAX' : 'PATTERN-FREE AI VOICE · 1 CREDIT / COMMAND · 15S MAX'}</p>
     <div className="bg-store-langs" aria-label="AI voice language">
       {[['fil-PH', 'Taglish'], ['ceb-PH', 'Bisaya'], ['en-PH', 'English']].map(([code, label]) => <button key={code} type="button" disabled={listening || busy} aria-pressed={lang === code} onClick={() => setLang(code)}>{label}</button>)}
     </div>
@@ -311,7 +311,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgra
           ? <svg viewBox="0 0 24 24" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
           : <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></svg>}</span>
       </button>
-      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? (voiceMode === 'single' ? `Listening (${elapsedSec}s / 15s max)… pause to analyze` : `Listening (${elapsedSec}s / 15s max)… tap to stop & send`) : allowed ? 'Tap AI Mic and speak naturally (1 credit)' : 'Out of credits — tap to top up (Manual Cart is free)'}</p>
+      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? (voiceMode === 'single' ? `Listening (${elapsedSec}s / 15s max)… pause to analyze` : `Listening (${elapsedSec}s / 15s max)… tap to stop & send`) : allowed ? (unlimitedCredits ? 'Tap AI Mic and speak naturally (Unli Credits)' : 'Tap AI Mic and speak naturally (1 credit)') : 'Out of credits — tap to top up (Manual Cart is free)'}</p>
     </div>
     <VoiceMode mode={voiceMode} onChange={setVoiceMode} disabled={listening || busy} />
     <BuddyVoiceToggle />

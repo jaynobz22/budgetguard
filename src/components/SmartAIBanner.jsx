@@ -9,6 +9,14 @@ export default function SmartAIBanner({ user, onUpgrade }) {
   const status = trialStatus(user)
   useEffect(() => { setTick(n => n + 1) }, [user?.credits])
   if (status.level === 'none') return null
+  if (status.level === 'unlimited') {
+    return <aside className="bg-ai-banner" aria-label="Credit balance">
+      <div>
+        <strong>Unlimited Credits</strong>
+        <span>Unli Credits · No Expiration · All Features Unlocked</span>
+      </div>
+    </aside>
+  }
   const noticeKey = `bgCreditNotice:${status.level}:${status.key}`
   const showNotice = (status.level === 'warning' || status.level === 'ended') && !seen(noticeKey)
   const dismiss = () => { remember(noticeKey); setTick(n => n + 1) }

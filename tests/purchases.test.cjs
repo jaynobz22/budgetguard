@@ -92,3 +92,11 @@ test('the CSV has one row per item and neutralises text that looks like a formul
  const lines=csv.trim().split('\r\n'); assert.equal(lines.length,3);
  assert.ok(lines[1].includes(`"'=HYPERLINK(""x"")"`)); assert.ok(lines[1].includes('"Mantika, 1L",2,pcs,90.00,180.00,240.00,250.25')); assert.ok(lines[2].endsWith('Asukal,1,kg,60.00,60.00,,'));
 });
+test('unlimited_credits accounts save and delete Purchase History without deducting credits',async()=>{
+ await db.exec(`INSERT INTO bg_users(full_name,email,plan,credits,unlimited_credits) VALUES ('Unli','unli@example.test','free',0,TRUE);
+   INSERT INTO bg_sessions(token,user_id) SELECT 'unli-token',id FROM bg_users WHERE email='unli@example.test';`);
+ const saved=await call('/api/purchases',{token:'unli-token',method:'POST',body:purchase(95,'2026-12-21')});
+ assert.equal(saved.status,201);
+ assert.equal(saved.data.creditsCharged,0);
+ assert.equal((await call('/api/purchases/'+uuid(95),{token:'unli-token',method:'DELETE'})).status,200);
+});

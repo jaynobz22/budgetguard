@@ -3,6 +3,9 @@ export const TRIAL_WARN_USES = 3
 
 export function creditStatus(user) {
   if (!user) return { level: 'none' }
+  if (user.unlimitedCredits === true || user.plan === 'unlimited') {
+    return { level: 'unlimited', credits: Infinity, unlimited: true, freeTaste: false, key: `${user.id ?? user.email ?? 'me'}:unlimited` }
+  }
   if (['pro', 'premium', 'smart_ai'].includes(user.plan) && (Number(user.credits) || 0) <= 0) {
     return { level: 'none' }
   }

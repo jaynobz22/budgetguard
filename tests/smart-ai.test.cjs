@@ -222,3 +222,19 @@ test('SMART AI voice prepares store_item_edit preview for prices and low-stock a
   assert.equal(missing.status, 422);
   assert.equal(missing.data.saved, false);
 });
+test('unlimited_credits accounts can run AI scan and voice without deducting credits', async () => {
+  await db.exec(`INSERT INTO bg_users(full_name,email,plan,credits,unlimited_credits) VALUES ('Unli','unli@test.invalid','free',5,TRUE);
+    INSERT INTO bg_sessions(token,user_id) SELECT 'unli',id FROM bg_users WHERE email='unli@test.invalid';`);
+  mock(clearScan);
+  const s = await call('/api/ai/scan', { token: 'unli', method: 'POST', body: scan(600) });
+  assert.equal(s.status, 200, JSON.stringify(s));
+  assert.equal(s.data.saved, true);
+  mock(cartVoice);
+  const v = await call('/api/ai/voice', { token: 'unli', method: 'POST', body: voice(601) });
+  assert.equal(v.status, 200, JSON.stringify(v));
+  assert.equal(v.data.saved, true);
+  const me = (await call('/api/auth/me', { token: 'unli' })).data.user;
+  assert.equal(me.plan, 'unlimited');
+  assert.equal(me.unlimitedCredits, true);
+  assert.equal(me.credits, 5);
+});

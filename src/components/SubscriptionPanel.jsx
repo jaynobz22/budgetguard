@@ -89,11 +89,12 @@ export default function SubscriptionPanel({user, onUser, requestedPlan, onReques
     } catch(e) { setPayError(e.message) } finally { setBusy(false) }
   }
   const credits = Math.max(0, Number(user?.credits) || 0)
+  const unlimited = user?.unlimitedCredits === true
   return <section className="bg-shopping-panel bg-payment" aria-label="Buy Credits">
     <p className="bg-payment-kicker">PAY-AS-YOU-GO · NO SUBSCRIPTIONS</p><h2>Buy Credits</h2>
     <p className="bg-payment-status">
-      <strong>Balance: {credits.toLocaleString('en-PH')} {credits === 1 ? 'credit' : 'credits'}</strong> · No Expiration.{' '}
-      {credits > 0 ? 'All Pro & Store features are unlocked!' : 'Manual Cart Entry is always FREE! Top up credits to use AI Voice, AI Scan, and save new History/Store records.'}
+      <strong>Balance: {unlimited ? 'Unlimited Credits' : `${credits.toLocaleString('en-PH')} ${credits === 1 ? 'credit' : 'credits'}`}</strong> · No Expiration.{' '}
+      {unlimited || credits > 0 ? 'All Pro & Store features are unlocked!' : 'Manual Cart Entry is always FREE! Top up credits to use AI Voice, AI Scan, and save new History/Store records.'}
     </p>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {pending && <p className="bg-payment-status">Your {PESO(pending.amount)} payment for {packLabel(pending.plan)} is waiting for confirmation. Do not send another payment.</p>}

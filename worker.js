@@ -290,7 +290,7 @@ const worker = {
           }
           const rows = await sql`
             WITH locked AS MATERIALIZED (
-              SELECT u.id, u.credits, u.pro_until, u.premium_until, u.smart_ai_until,
+              SELECT u.id, u.credits, u.unlimited_credits, u.pro_until, u.premium_until, u.smart_ai_until,
                 EXISTS(
                   SELECT 1 FROM bg_ai_actions a
                   WHERE a.user_id = u.id AND a.status = 'completed' AND a.destination = 'cart'
@@ -300,13 +300,13 @@ const worker = {
               FROM bg_users u WHERE u.id = ${user.id} FOR UPDATE
             ), charged AS (
               UPDATE bg_users u
-              SET credits = u.credits - CASE WHEN l.ai_used OR l.legacy_active THEN 0 ELSE 1 END,
+              SET credits = u.credits - CASE WHEN l.ai_used OR l.legacy_active OR l.unlimited_credits THEN 0 ELSE 1 END,
                 last_purchase_saved_at = NOW()
               FROM locked l
               WHERE u.id = l.id
-                AND (l.ai_used OR l.legacy_active OR l.credits >= 1)
+                AND (l.ai_used OR l.legacy_active OR l.unlimited_credits OR l.credits >= 1)
                 AND NOT EXISTS (SELECT 1 FROM bg_purchases p WHERE p.id = ${input.id})
-              RETURNING u.id, l.ai_used, CASE WHEN l.ai_used OR l.legacy_active THEN 0 ELSE 1 END AS cost
+              RETURNING u.id, l.ai_used, CASE WHEN l.ai_used OR l.legacy_active OR l.unlimited_credits THEN 0 ELSE 1 END AS cost
             )
             INSERT INTO bg_purchases (id, user_id, purchased_on, store_name, estimated_total, amount_paid, item_count, items, credits_charged, ai_used_in_session)
             SELECT ${input.id}, c.id, ${input.purchasedOn}::date, ${input.storeName}, ${input.estimatedTotal}, ${input.amountPaid}, ${input.items.length}, ${JSON.stringify(input.items)}::jsonb, c.cost, c.ai_used

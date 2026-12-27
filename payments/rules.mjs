@@ -69,19 +69,23 @@ export const SMART_AI_PRICE = CREDIT_PACKS.pakyaw.price;
 // All Pro & Store features unlock automatically when the user has available credits (or an active legacy plan).
 // Saved Purchase History & My Store records remain viewable (read-only) even at 0 credits.
 const FEATURES = Object.freeze({
-  manual: ['free', 'free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  history_view: ['free', 'free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  store_view: ['free', 'free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  voice: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  history: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  reseller: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  store: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  ai_camera: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
-  ai_voice: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  manual: ['free', 'free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  history_view: ['free', 'free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  store_view: ['free', 'free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  voice: ['free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  history: ['free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  reseller: ['free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  store: ['free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  ai_camera: ['free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  ai_voice: ['free_taste', 'credits', 'unlimited', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
 });
+export function isUnlimitedCredits(row) {
+  return row?.unlimited_credits === true || row?.unlimitedCredits === true;
+}
 export function canUse(planOrUser, feature) {
   if (typeof planOrUser === 'object' && planOrUser !== null) {
     if (feature === 'manual' || feature === 'history_view' || feature === 'store_view') return true;
+    if (isUnlimitedCredits(planOrUser) || planOrUser.plan === 'unlimited') return true;
     return (Number(planOrUser.credits) || 0) > 0 || ['pro', 'premium', 'smart_ai'].includes(planOrUser.plan);
   }
   return !!FEATURES[feature] && FEATURES[feature].includes(planOrUser);
@@ -92,13 +96,15 @@ export function basePlanOf(row, now = Date.now()) {
   if (isProActive(row?.smart_ai_until, now)) return 'smart_ai';
   if (isProActive(row?.premium_until, now)) return 'premium';
   if (isProActive(row?.pro_until, now)) return 'pro';
+  if (isUnlimitedCredits(row)) return 'unlimited';
   if (row?.has_paid_topup === true && creditsOf(row) > 0) return 'credits';
   return 'free';
 }
 export function trialActive(row) {
-  return creditsOf(row) > 0 && row?.has_paid_topup !== true;
+  return !isUnlimitedCredits(row) && creditsOf(row) > 0 && row?.has_paid_topup !== true;
 }
 export function planOf(row, now = Date.now()) {
+  if (isUnlimitedCredits(row)) return 'unlimited';
   const credits = creditsOf(row);
   if (credits > 0) return row?.has_paid_topup === true ? 'credits' : 'free_taste';
   if (isProActive(row?.smart_ai_until, now)) return 'smart_ai';
@@ -107,11 +113,12 @@ export function planOf(row, now = Date.now()) {
   return 'free';
 }
 export function publicUser(row, now = Date.now()) {
+  const unlimitedCredits = isUnlimitedCredits(row);
   const credits = creditsOf(row);
   const plan = planOf(row, now);
   const basePlan = basePlanOf(row, now);
   const hasPaidTopup = row?.has_paid_topup === true;
-  const aiTrial = credits > 0 && !hasPaidTopup;
+  const aiTrial = !unlimitedCredits && credits > 0 && !hasPaidTopup;
   const trialUses = Math.max(0, Number(row?.trial_ai_uses) || 0);
   const dailyAiUses = Math.max(0, Number(row?.daily_ai_uses) || 0);
   const aiUsedInSession = row?.ai_used_in_session === true;
@@ -124,7 +131,8 @@ export function publicUser(row, now = Date.now()) {
     plan,
     basePlan,
     credits,
-    hasCredits: credits > 0,
+    unlimitedCredits,
+    hasCredits: unlimitedCredits || credits > 0,
     hasPaidTopup,
     aiUsedInSession,
     planUntil: plan === 'smart_ai' ? row?.smart_ai_until : plan === 'premium' ? row?.premium_until : plan === 'pro' ? row?.pro_until : null,

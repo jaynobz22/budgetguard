@@ -123,7 +123,7 @@ function CustomerCard({ customer, today, busy, onPay }) {
 }
 
 // Cart > My Store: dictate sales and utang, watch stock, and see the day's sales and profit.
-export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, aiAllowed, onAiUpgrade, onUsage }) {
+export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, aiAllowed, unlimitedCredits = false, onAiUpgrade, onUsage }) {
   const [data, setData] = useState(null)
   const [voiceMode, setVoiceMode] = useState('single')
   const [tab, setTab] = useState('voice')
@@ -292,7 +292,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
           </label>}
 
         </>}
-          {tab === 'voice' && <SmartAIVoice allowed={aiAllowed} mode="store" reseller={reseller} onBeforeStart={() => Boolean(data)} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} />}
+          {tab === 'voice' && <SmartAIVoice allowed={aiAllowed} unlimitedCredits={unlimitedCredits} mode="store" reseller={reseller} onBeforeStart={() => Boolean(data)} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} />}
 
           {payDraft && <div className="bg-shopping-panel" aria-label="Payment heard">
             <h2>Utang payment</h2>

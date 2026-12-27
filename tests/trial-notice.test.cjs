@@ -38,3 +38,11 @@ test('paid top-up users show active credit balance and null user returns none', 
   assert.equal(trialStatus(null).level, 'none')
 })
 
+test('unlimited credit users return unlimited status with no low-credit warning', async () => {
+  const { trialStatus } = await load()
+  const unli = trialStatus(user(0, { plan: 'unlimited', unlimitedCredits: true }))
+  assert.equal(unli.level, 'unlimited')
+  assert.equal(unli.unlimited, true)
+  assert.equal(unli.freeTaste, false)
+})
+

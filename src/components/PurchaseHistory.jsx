@@ -32,7 +32,7 @@ async function deliverFile(blob, filename) {
 }
 
 // Cart: record what was actually bought, after paying at the store.
-export function SavePurchase({ cart, total, isPro, aiUsedInSession = false, defaultStore, onSaved, onUpgrade, onViewHistory }) {
+export function SavePurchase({ cart, total, isPro, unlimitedCredits = false, aiUsedInSession = false, defaultStore, onSaved, onUpgrade, onViewHistory }) {
   const [open, setOpen] = useState(false)
   const [purchaseId, setPurchaseId] = useState('')
   const [purchasedOn, setPurchasedOn] = useState(today())
@@ -42,8 +42,8 @@ export function SavePurchase({ cart, total, isPro, aiUsedInSession = false, defa
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const canSaveNow = isPro || aiUsedInSession
-  const costLabel = aiUsedInSession ? 'Free (AI used this session)' : '1 credit'
+  const canSaveNow = isPro || unlimitedCredits || aiUsedInSession
+  const costLabel = unlimitedCredits ? 'Unlimited Credits' : aiUsedInSession ? 'Free (AI used this session)' : '1 credit'
 
   function start() {
     setNotice(''); setError('')

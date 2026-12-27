@@ -292,7 +292,7 @@ function App() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${canVoice ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-                    {`${Number(user.credits || 0).toLocaleString('en-PH')} CREDITS`}
+                    {user.unlimitedCredits ? 'UNLI CREDITS' : `${Number(user.credits || 0).toLocaleString('en-PH')} CREDITS`}
                   </span>
                   <button
                     type="button"
@@ -325,7 +325,7 @@ function App() {
         <button type="button" role="tab" aria-selected={cartMode === 'shop'} onClick={() => setCartMode('shop')}>Shopping</button>
         <button type="button" role="tab" aria-selected={cartMode === 'store'} onClick={() => setCartMode('store')}>My Store</button>
       </div>}
-      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('negosyo')} onRestock={restock} aiAllowed={aiAllowed} onAiUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} />}
+      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('negosyo')} onRestock={restock} aiAllowed={aiAllowed} unlimitedCredits={user.unlimitedCredits === true} onAiUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} />}
 
       {activeTab === 'cart' && cartMode === 'shop' && <>
       <BudgetGuardrail
@@ -352,10 +352,10 @@ function App() {
           </div>
           <div role="tabpanel" id={`panel-${shoppingTool}`} aria-labelledby={`tool-${shoppingTool}`}>
             {shoppingTool === 'voice' && (
-              <SmartAIVoice allowed={aiAllowed} mode="cart" reseller={resellerSettings} onUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} onApplySettings={applyVoiceSettings} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
+              <SmartAIVoice allowed={aiAllowed} unlimitedCredits={user.unlimitedCredits === true} mode="cart" reseller={resellerSettings} onUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} onApplySettings={applyVoiceSettings} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
             )}
             {shoppingTool === 'scan' && <>
-            <SmartAIScanner allowed={canUse(user, 'ai_camera')} canStore={canStore} reseller={reseller}
+            <SmartAIScanner allowed={canUse(user, 'ai_camera')} unlimitedCredits={user.unlimitedCredits === true} canStore={canStore} reseller={reseller}
               onUpgrade={() => upgrade('negosyo')} onUsage={refreshSession}
               onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
             <ManualAdd scanOnly onAdd={addItem} />
@@ -378,6 +378,7 @@ function App() {
               cart={cart}
               total={runningTotal}
               isPro={canHistory}
+              unlimitedCredits={user.unlimitedCredits === true}
               aiUsedInSession={user.aiUsedInSession === true}
               defaultStore={activeStore}
               onSaved={() => { setCart([]); refreshSession() }}

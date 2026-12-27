@@ -46,15 +46,15 @@ async function reserve(sql, user, input, kind, destination, cost) {
   if (existing?.status === 'reserved' && Date.parse(existing.created_at) > Date.now() - 120000) throw Object.assign(new Error('This AI request is already being processed.'), { status: 409 });
   if (existing) await sql`DELETE FROM bg_ai_actions WHERE user_id=${user.id} AND request_id=${input.requestId} AND status IN ('reserved','failed')`;
   const rows = await sql`
-    WITH locked AS MATERIALIZED (SELECT id,credits FROM bg_users WHERE id=${user.id} FOR UPDATE),
+    WITH locked AS MATERIALIZED (SELECT id,credits,unlimited_credits FROM bg_users WHERE id=${user.id} FOR UPDATE),
     deducted AS (
-      UPDATE bg_users u SET credits = u.credits - ${cost}
+      UPDATE bg_users u SET credits = u.credits - CASE WHEN l.unlimited_credits THEN 0 ELSE ${cost} END
       FROM locked l
-      WHERE u.id = l.id AND l.credits >= ${cost}
-      RETURNING u.id, u.credits
+      WHERE u.id = l.id AND (l.unlimited_credits OR l.credits >= ${cost})
+      RETURNING u.id, u.credits, CASE WHEN l.unlimited_credits THEN 0 ELSE ${cost} END AS charged
     )
     INSERT INTO bg_ai_actions(id,user_id,request_id,kind,destination,usage_date,credits_charged)
-    SELECT ${crypto.randomUUID()},d.id,${input.requestId},${kind},${destination},${manilaDate()}::date,${cost}
+    SELECT ${crypto.randomUUID()},d.id,${input.requestId},${kind},${destination},${manilaDate()}::date,d.charged
     FROM deducted d
     ON CONFLICT DO NOTHING RETURNING id`;
   if (!rows.length) {

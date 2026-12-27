@@ -151,3 +151,12 @@ test('payments/credits-setup.sql migrates legacy accounts idempotently without l
 
  assert.equal((await call('/api/admin/payments',{token:'owner-session'})).status,403);
 });
+
+test('unlimited_credits accounts unlock all features regardless of numeric credits while new sign-ups remain finite',()=>{
+ const unli=rules.publicUser({credits:0,unlimited_credits:true,has_paid_topup:false});
+ assert.equal(unli.plan,'unlimited');
+ assert.equal(unli.unlimitedCredits,true);
+ assert.equal(unli.hasCredits,true);
+ assert.equal(unli.aiTrial,false);
+ for (const f of ['manual','voice','history','reseller','store','ai_camera','ai_voice']) assert.equal(rules.canUse(unli,f),true);
+});
