@@ -2,9 +2,14 @@
   "name": "budgetguard",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
+  "vars": {
+    "PAYPAL_CLIENT_ID": "BAAMF58p723SfP_BuNkag6R3NkjWskAeRDyzSKIjAX3DLthqTDVdKGfhio8b_8ElCRxGFYXDKx6RUMhyZU",
+    "PAYPAL_ENV": "live"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   }
 }
+

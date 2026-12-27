@@ -202,6 +202,136 @@ const worker = {
           const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'starter', billing_period: p.billing_period || 'topup', credits_granted: Number(p.credits_granted) || 0, reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
           return json({ user, payments, packs: CREDIT_PACKS, plans: CREDIT_PACKS });
         }
+    if (pathname === '/api/paypal/config' && request.method === 'GET') {
+      const clientId = env.PAYPAL_CLIENT_ID || '';
+      const paypalEnv = env.PAYPAL_ENV || 'sandbox';
+      return json({ clientId, env: paypalEnv });
+    }
+
+    if (pathname === '/api/paypal/create-order' && request.method === 'POST') {
+      const user = await getSessionUser();
+      if (!user) return json({ error: 'Please log in again.' }, 401);
+      const clientId = env.PAYPAL_CLIENT_ID;
+      const clientSecret = env.PAYPAL_CLIENT_SECRET;
+      const paypalEnv = env.PAYPAL_ENV || 'sandbox';
+      if (!clientId || !clientSecret) return json({ error: 'PayPal is not configured on the server.' }, 503);
+
+      const body = await readJson(request);
+      const packId = body?.pack || body?.plan || 'starter';
+      const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter;
+      const amountPhp = pack.paypalPrice || 120;
+
+      const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+      const authHeader = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+      const tokenRes = await fetch(`${apiBase}/v1/oauth/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || !tokenData.access_token) {
+        return json({ error: 'Could not connect to PayPal. Please try manual QR payment.' }, 502);
+      }
+
+      const orderRes = await fetch(`${apiBase}/v2/checkout/orders`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          intent: 'CAPTURE',
+          purchase_units: [
+            {
+              amount: {
+                currency_code: 'PHP',
+                value: amountPhp.toFixed(2),
+              },
+              description: `${pack.label} (${pack.credits} Credits)`,
+            },
+          ],
+        }),
+      });
+      const orderData = await orderRes.json().catch(() => ({}));
+      if (!orderRes.ok || !orderData.id) {
+        return json({ error: orderData.message || 'Could not create PayPal order.' }, 400);
+      }
+      return json({ id: orderData.id, status: orderData.status });
+    }
+
+    if (pathname === '/api/paypal/capture-order' && request.method === 'POST') {
+      const user = await getSessionUser();
+      if (!user) return json({ error: 'Please log in again.' }, 401);
+      const clientId = env.PAYPAL_CLIENT_ID;
+      const clientSecret = env.PAYPAL_CLIENT_SECRET;
+      const paypalEnv = env.PAYPAL_ENV || 'sandbox';
+      if (!clientId || !clientSecret) return json({ error: 'PayPal is not configured on the server.' }, 503);
+
+      const body = await readJson(request);
+      const orderId = body?.orderId;
+      const packId = body?.pack || body?.plan || 'starter';
+      if (!orderId) return json({ error: 'PayPal order ID is required.' }, 400);
+      const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter;
+      const amountPhp = pack.paypalPrice || 120;
+
+      const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+      const authHeader = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+      const tokenRes = await fetch(`${apiBase}/v1/oauth/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || !tokenData.access_token) {
+        return json({ error: 'Could not connect to PayPal.' }, 502);
+      }
+
+      const captureRes = await fetch(`${apiBase}/v2/checkout/orders/${orderId}/capture`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const captureData = await captureRes.json().catch(() => ({}));
+      if (!captureRes.ok || captureData.status !== 'COMPLETED') {
+        return json({ error: captureData.message || 'PayPal payment was not completed.' }, 400);
+      }
+
+      // Automatically insert/update payment record as completed and grant credits immediately in Neon
+      const paidOn = new Date(Date.now() + 8*3600000).toISOString().slice(0, 10);
+      const rows = await sql`
+        WITH locked_user AS MATERIALIZED (
+          SELECT u.id, u.pro_until, u.premium_until, u.smart_ai_until FROM bg_users u WHERE u.id = ${user.id} FOR UPDATE OF u
+        ), inserted_payment AS (
+          INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan, billing_period, credits_granted, status, review_note)
+          VALUES (${crypto.randomUUID()}, ${user.id}, ${orderId}, ${paidOn}, ${amountPhp}, ${pack.id}, ${pack.billingPeriod}, ${pack.credits}, 'completed', 'Instant PayPal payment captured automatically')
+          ON CONFLICT (reference) DO UPDATE SET status = 'completed'
+          RETURNING *
+        ), granted AS (
+          UPDATE bg_users u SET
+            credits = u.credits + ${pack.credits},
+            has_paid_topup = TRUE,
+            plan = 'paid'
+          FROM locked_user lu WHERE u.id = lu.id RETURNING u.id, u.credits
+        )
+        SELECT p.*, g.credits AS new_credits FROM inserted_payment p JOIN granted g ON g.id = p.user_id
+      `;
+
+      if (!rows || rows.length === 0) {
+        return json({ error: 'Payment was captured by PayPal, but credit crediting failed. Contact support with Order ID: ' + orderId }, 500);
+      }
+
+      return json({ success: true, payment: rows[0], credits: rows[0].new_credits });
+    }
         if (pathname === '/api/subscription' && request.method === 'POST') {
           let input;
           try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }
