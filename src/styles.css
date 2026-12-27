@@ -212,10 +212,10 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-plan-list { display: grid; gap: 12px; margin: 16px 0; }
 .bg-plan-card { padding: 16px; border: 1px solid var(--bg-line); border-radius: 16px; background: var(--bg-soft); margin: 0 !important; }
 .bg-plan-card[data-current="true"] { border-color: var(--bg-action); }
-.bg-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.bg-payment .bg-plan-head h3 { margin: 0; font-size: 18px; }
-.bg-payment .bg-plan-price { margin: 0; font-size: 22px; font-weight: 800; color: var(--bg-primary); white-space: nowrap; }
-.bg-plan-price span { font-size: 12px; font-weight: 500; color: var(--bg-muted); }
+.bg-plan-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.bg-payment .bg-plan-head h3 { margin: 0; font-size: 18px; line-height: 1.25; }
+.bg-payment .bg-plan-price { margin: 0; font-size: 26px; font-weight: 800; color: var(--bg-primary); line-height: 1.2; }
+.bg-plan-price span { font-size: 12px; font-weight: 600; color: var(--bg-muted); }
 .bg-plan-card.is-featured { border: 2px solid var(--bg-action); background: linear-gradient(180deg, #fff5f7, var(--bg-soft)); }
 .bg-pack-badge { display: inline-block; margin: 0 0 8px !important; padding: 3px 10px; border-radius: 99px; background: var(--bg-action); color: var(--bg-on-action); font-size: 11px !important; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .bg-pack-credits { margin: 6px 0 !important; font-size: 14px !important; color: var(--bg-ink); }
