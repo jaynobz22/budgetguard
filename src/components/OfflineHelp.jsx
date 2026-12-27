@@ -29,7 +29,7 @@ export default function OfflineHelp() {
     <summary className="text-accent-bright font-semibold cursor-pointer">Offline shopping & phone speech setup</summary>
     <div className="text-soft mt-3 space-y-3">
       <p><strong>Before leaving home:</strong> Open BudgetGuard while online and sign in. Let it finish loading. Offline reopening requires the site files to have been cached; clearing site data removes them and your local cart. Test your phone before relying on it.</p>
-      <p><strong>While offline:</strong> Type the item, quantity and current price in Manual Add. Cart totals and budget checks calculate on your phone. Premium reseller estimates also calculate locally while that feature remains available. Saved branch prices may be outdated. Save Purchase History after reconnecting; this update does not queue uploads automatically.</p>
+      <p><strong>While offline:</strong> Type the item, quantity and current price in Manual Add. Cart totals and budget checks calculate on your phone. Reseller selling-price estimates also calculate locally while your account has available credits (or unlimited/legacy access). Saved branch prices may be outdated. Save Purchase History after reconnecting; this update does not queue uploads automatically.</p>
       <p><strong>Important:</strong> The big BudgetGuard Mic currently uses browser speech recognition and needs internet. A phone keyboard’s offline speech pack is separate: downloading one does not automatically make this Mic work offline. Availability and supported languages vary by phone and browser.</p>
       <h3 className="font-semibold text-ink">Android: try downloading a phone speech pack</h3>
       <ol className="list-decimal pl-5 space-y-2">
