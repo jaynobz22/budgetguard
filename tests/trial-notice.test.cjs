@@ -1,42 +1,40 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const load = () => import('../src/lib/trialNotice.mjs')
-const NOW = Date.parse('2026-12-23T00:00:00Z')
-const HOUR = 3600000
-const user = (hours, uses, extra = {}) => ({ id: 7, plan: 'smart_ai_trial', aiTrial: true, trialEndsAt: new Date(NOW + hours * HOUR).toISOString(), trialUsesRemaining: uses, ...extra })
+const user = (credits, extra = {}) => ({ id: 7, plan: 'free_taste', credits, hasPaidTopup: false, trialUsesRemaining: credits, ...extra })
 
-test('fresh Free Taste shows the normal countdown without a warning', async () => {
+test('fresh Free Taste shows 25 credits with no time expiration and no warning', async () => {
   const { trialStatus } = await load()
-  const s = trialStatus(user(72, 25), NOW)
+  const s = trialStatus(user(25))
   assert.equal(s.level, 'active')
-  assert.equal(s.time, '3 days left')
+  assert.equal(s.credits, 25)
   assert.equal(s.uses, 25)
+  assert.equal(s.freeTaste, true)
 })
-test('warning starts at 3 AI uses left, not at 4', async () => {
+
+test('warning starts at 3 credits left, not at 4', async () => {
   const { trialStatus } = await load()
-  assert.equal(trialStatus(user(60, 4), NOW).level, 'active')
-  const s = trialStatus(user(60, 3), NOW)
+  assert.equal(trialStatus(user(4)).level, 'active')
+  const s = trialStatus(user(3))
   assert.equal(s.level, 'warning')
-  assert.equal(s.message, 'only 3 AI uses left')
-  assert.equal(trialStatus(user(60, 1), NOW).message, 'only 1 AI use left')
+  assert.equal(s.message, 'only 3 credits left')
+  assert.equal(trialStatus(user(1)).message, 'only 1 credit left')
 })
-test('warning starts in the last 24 hours', async () => {
+
+test('ended notice appears when credits reach 0', async () => {
   const { trialStatus } = await load()
-  assert.equal(trialStatus(user(25, 20), NOW).level, 'active')
-  const s = trialStatus(user(24, 20), NOW)
-  assert.equal(s.level, 'warning')
-  assert.equal(s.message, '24 hours left')
-  assert.equal(trialStatus(user(0.5, 2), NOW).message, 'only 2 AI uses left and less than 1 hour left')
+  const s = trialStatus(user(0, { plan: 'free' }))
+  assert.equal(s.level, 'ended')
+  assert.equal(s.reason, 'uses')
+  assert.equal(s.credits, 0)
 })
-test('ended notice appears when time or uses run out, then goes quiet after a week', async () => {
+
+test('paid top-up users show active credit balance and null user returns none', async () => {
   const { trialStatus } = await load()
-  assert.deepEqual([trialStatus(user(-1, 10, { aiTrial: false, plan: 'free' }), NOW).level, trialStatus(user(-1, 10, { aiTrial: false, plan: 'free' }), NOW).reason], ['ended', 'time'])
-  assert.equal(trialStatus(user(40, 0, { aiTrial: false, plan: 'free' }), NOW).reason, 'uses')
-  assert.equal(trialStatus(user(-8 * 24, 0, { aiTrial: false, plan: 'free' }), NOW).level, 'none')
+  const paid = trialStatus(user(250, { plan: 'credits', hasPaidTopup: true }))
+  assert.equal(paid.level, 'active')
+  assert.equal(paid.credits, 250)
+  assert.equal(paid.freeTaste, false)
+  assert.equal(trialStatus(null).level, 'none')
 })
-test('paid SMART AI and accounts without a trial never see trial notices', async () => {
-  const { trialStatus } = await load()
-  assert.equal(trialStatus(user(2, 1, { plan: 'smart_ai' }), NOW).level, 'none')
-  assert.equal(trialStatus({ id: 1, plan: 'premium', aiTrial: false, trialEndsAt: null }, NOW).level, 'none')
-  assert.equal(trialStatus(null, NOW).level, 'none')
-})
+

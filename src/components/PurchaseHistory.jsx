@@ -32,7 +32,7 @@ async function deliverFile(blob, filename) {
 }
 
 // Cart: record what was actually bought, after paying at the store.
-export function SavePurchase({ cart, total, isPro, defaultStore, onSaved, onUpgrade, onViewHistory }) {
+export function SavePurchase({ cart, total, isPro, aiUsedInSession = false, defaultStore, onSaved, onUpgrade, onViewHistory }) {
   const [open, setOpen] = useState(false)
   const [purchaseId, setPurchaseId] = useState('')
   const [purchasedOn, setPurchasedOn] = useState(today())
@@ -41,6 +41,9 @@ export function SavePurchase({ cart, total, isPro, defaultStore, onSaved, onUpgr
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  const canSaveNow = isPro || aiUsedInSession
+  const costLabel = aiUsedInSession ? 'Free (AI used this session)' : '1 credit'
 
   function start() {
     setNotice(''); setError('')
@@ -58,15 +61,15 @@ export function SavePurchase({ cart, total, isPro, defaultStore, onSaved, onUpgr
 
   return (
     <section className="bg-history bg-save-purchase" aria-label="Save purchase">
-      {!open && <button type="button" className="bg-primary-button" onClick={isPro ? start : onUpgrade} disabled={isPro && cart.length === 0}>
-        {isPro ? 'Save Purchase' : 'Save Purchase · Pro or Premium'}
+      {!open && <button type="button" className="bg-primary-button" onClick={canSaveNow ? start : onUpgrade} disabled={canSaveNow && cart.length === 0}>
+        {canSaveNow ? `Save Purchase · ${costLabel}` : 'Top Up Credits to Save Purchase'}
       </button>}
-      {!open && !isPro && <p className="text-soft">Purchase History comes with Pro and Premium: save what you bought and see your spending per month and per year.</p>}
-      {!open && isPro && cart.length === 0 && !notice && <p className="text-soft">After paying at the store, save your cart here to keep a record of what you spent.</p>}
+      {!open && !canSaveNow && <p className="text-soft">Saving a manual purchase takes 1 credit (or 0 credits when you used AI Voice/Scan in this session). Manual Cart remains 100% free!</p>}
+      {!open && canSaveNow && cart.length === 0 && !notice && <p className="text-soft">After paying at the store, save your cart here to keep a record of what you spent ({costLabel}).</p>}
       {notice && <><p role="status">{notice}</p><button type="button" className="bg-secondary-button" onClick={onViewHistory}>View History</button></>}
       {open && <form onSubmit={submit} className="bg-shopping-panel">
         <h2>Save this purchase</h2>
-        <p>Do this after you have paid. {cart.length} {cart.length === 1 ? 'item' : 'items'} · app total {peso(total)}.</p>
+        <p>Do this after you have paid. {cart.length} {cart.length === 1 ? 'item' : 'items'} · app total {peso(total)} · <strong>{costLabel}</strong>.</p>
         <label className="bg-field">Purchase date<input type="date" value={purchasedOn} max={today()} onChange={e => setPurchasedOn(e.target.value)} required /></label>
         <label className="bg-field">Store / branch<input value={storeName} maxLength={80} onChange={e => setStoreName(e.target.value)} autoComplete="off" /></label>
         <label className="bg-field">Amount actually paid (₱)<input type="number" inputMode="decimal" min="0" step="0.01" value={amountPaid} onChange={e => setAmountPaid(e.target.value)} required /></label>
@@ -80,6 +83,7 @@ export function SavePurchase({ cart, total, isPro, defaultStore, onSaved, onUpgr
 }
 
 // Account > History: spending per month and per year, with the items of each trip.
+// Always viewable (read-only at 0 credits) so users can inspect past records anytime.
 export default function PurchaseHistory({ isPro, onUpgrade }) {
   const [year, setYear] = useState(() => Number(today().slice(0, 4)))
   const [month, setMonth] = useState(() => Number(today().slice(5, 7)))
@@ -98,17 +102,10 @@ export default function PurchaseHistory({ isPro, onUpgrade }) {
     } catch (e) { if (mine === request.current) { setError(e.message); setData(null) } }
     finally { if (mine === request.current) setBusy(false) }
   }
-  useEffect(() => { if (isPro) load() }, [year, month, isPro])
-
-  if (!isPro) return (
-    <section className="bg-shopping-panel bg-history" aria-label="Purchase history">
-      <h2>Purchase History</h2>
-      <p>Save each shopping trip and see how much you spent per month and per year. It comes with Pro (₱150/month) and Premium (₱1,500/year).</p>
-      <button type="button" className="bg-primary-button" onClick={onUpgrade}>Get Pro · ₱150/month</button>
-    </section>
-  )
+  useEffect(() => { load() }, [year, month])
 
   async function remove(p) {
+    if (!isPro) { onUpgrade?.(); return }
     if (!window.confirm(`Delete the ${niceDate(p.purchased_on)} purchase of ${peso(p.amount_paid)}? This cannot be undone.`)) return
     setBusy(true); setError('')
     try { await api(`/api/purchases/${p.id}`, { method: 'DELETE' }); await load() }
@@ -120,6 +117,13 @@ export default function PurchaseHistory({ isPro, onUpgrade }) {
   return (
     <section className="bg-shopping-panel bg-history" aria-label="Purchase history">
       <h2>Purchase History</h2>
+      {!isPro && (
+        <div className="bg-aff-card" role="status">
+          <strong>Read-Only Mode (0 credits)</strong>
+          <p>You can still view and export your past purchases anytime. Top up credits to save new purchases or delete records.</p>
+          <button type="button" className="bg-primary-button" onClick={onUpgrade}>Top Up Credits to Continue</button>
+        </div>
+      )}
       <p className="text-soft">Only purchases you saved from Cart are counted.</p>
       <div className="bg-history-year">
         <button type="button" aria-label="Previous year" onClick={() => setYear(y => Math.max(2000, y - 1))}>‹</button>

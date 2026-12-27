@@ -16,9 +16,9 @@ export default function ResellerPanel({ settings, onChange, cart, locked = false
   }
   return <section className="reseller-panel" aria-label="Reseller mode">
     <div className="reseller-heading">
-      <div><h2>Sari-Sari / Reseller Mode</h2><p>{locked ? 'Selling prices and profit for your store. Included in Premium (₱1,500/year).' : 'Optional selling-price estimates for your store.'}</p></div>
+      <div><h2>Sari-Sari / Reseller Mode</h2><p>{locked ? 'Selling prices and profit for your store. Top up credits to unlock.' : 'Optional selling-price estimates for your store.'}</p></div>
       {locked
-        ? <button type="button" onClick={onUpgrade} className="reseller-switch reseller-locked">Get Premium</button>
+        ? <button type="button" onClick={onUpgrade} className="reseller-switch reseller-locked">Top Up Credits</button>
         : <button type="button" role="switch" aria-label="Sari-Sari / Reseller Mode" aria-checked={settings.enabled} onClick={() => onChange(prev => ({...prev, enabled: !prev.enabled}))} className="reseller-switch">{settings.enabled ? 'ON' : 'OFF'}</button>}
     </div>
     {settings.enabled && <>

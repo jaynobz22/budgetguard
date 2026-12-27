@@ -1,56 +1,163 @@
-// Plans and what each one unlocks. Prices are in PHP and are always set by the server.
-export const PLANS = Object.freeze({
-  pro: Object.freeze({ id: 'pro', label: 'Pro', price: 150, period: 'month', billingPeriod: 'month' }),
-  premium: Object.freeze({ id: 'premium', label: 'Premium', price: 1500, period: 'year', billingPeriod: 'year' }),
-  smart_ai: Object.freeze({ id: 'smart_ai', label: 'SMART AI', price: 2990, period: 'year', billingPeriod: 'year' }),
+// Pay-As-You-Go Credit Packs and feature entitlements. Prices and credits are always set by the server.
+export const FREE_TASTE_CREDITS = 25;
+export const CREDIT_COSTS = Object.freeze({
+  manual: 0,
+  voice: 1,
+  scan: 2,
+  save_purchase: 1,
 });
-export const PRO_PRICE = PLANS.pro.price;
-export const PREMIUM_PRICE = PLANS.premium.price;
-export const SMART_AI_PRICE = PLANS.smart_ai.price;
-export const TRIAL_AI_LIMIT = 25;
-export const DAILY_AI_LIMIT = 100;
-// SMART AI is the top tier. Its Free Taste adds AI only, never free paid-store/history access.
+
+export const CREDIT_PACKS = Object.freeze({
+  starter: Object.freeze({
+    id: 'starter',
+    label: 'Starter Pack',
+    price: 100,
+    baseCredits: 250,
+    bonusCredits: 0,
+    credits: 250,
+    perCredit: '₱0.40/credit',
+    badge: '',
+    idealFor: 'Ideal for ~1.5 to 2 months of weekly grocery/palengke trips.',
+    period: '250 credits',
+    billingPeriod: 'topup',
+  }),
+  sulit: Object.freeze({
+    id: 'sulit',
+    label: 'Sulit Shopper Pack',
+    price: 250,
+    baseCredits: 625,
+    bonusCredits: 125,
+    credits: 750,
+    perCredit: '₱0.33/credit',
+    badge: '',
+    idealFor: 'Ideal for ~4 to 6 months of regular family shopping.',
+    period: '750 credits',
+    billingPeriod: 'topup',
+  }),
+  negosyo: Object.freeze({
+    id: 'negosyo',
+    label: 'Negosyo / Store Pack',
+    price: 500,
+    baseCredits: 1250,
+    bonusCredits: 400,
+    credits: 1650,
+    perCredit: '₱0.30/credit',
+    badge: 'Most Popular',
+    idealFor: 'Ideal for ~1 to 2 months of daily sari-sari store or reseller use.',
+    period: '1,650 credits',
+    billingPeriod: 'topup',
+  }),
+  pakyaw: Object.freeze({
+    id: 'pakyaw',
+    label: 'Pakyaw / Pro Pack',
+    price: 1000,
+    baseCredits: 2500,
+    bonusCredits: 1000,
+    credits: 3500,
+    perCredit: '₱0.28/credit',
+    badge: 'Best Value',
+    idealFor: 'Lasts ~2–3 months for busy stores, or up to 2–3 years for weekly shoppers.',
+    period: '3,500 credits',
+    billingPeriod: 'topup',
+  }),
+});
+
+export const PLANS = CREDIT_PACKS;
+export const TRIAL_AI_LIMIT = FREE_TASTE_CREDITS;
+export const DAILY_AI_LIMIT = 10000;
+export const SMART_AI_PRICE = CREDIT_PACKS.pakyaw.price;
+// All Pro & Store features unlock automatically when the user has available credits (or an active legacy plan).
+// Saved Purchase History & My Store records remain viewable (read-only) even at 0 credits.
 const FEATURES = Object.freeze({
-  voice: ['pro', 'premium', 'smart_ai'], history: ['pro', 'premium', 'smart_ai'],
-  reseller: ['premium', 'smart_ai'], store: ['premium', 'smart_ai'],
-  ai_camera: ['smart_ai', 'smart_ai_trial'], ai_voice: ['smart_ai', 'smart_ai_trial'],
+  manual: ['free', 'free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  history_view: ['free', 'free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  store_view: ['free', 'free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  voice: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  history: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  reseller: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  store: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  ai_camera: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
+  ai_voice: ['free_taste', 'credits', 'pro', 'premium', 'smart_ai', 'smart_ai_trial'],
 });
-export function canUse(plan, feature) { return !!FEATURES[feature] && FEATURES[feature].includes(plan); }
+export function canUse(planOrUser, feature) {
+  if (typeof planOrUser === 'object' && planOrUser !== null) {
+    if (feature === 'manual' || feature === 'history_view' || feature === 'store_view') return true;
+    return (Number(planOrUser.credits) || 0) > 0 || ['pro', 'premium', 'smart_ai'].includes(planOrUser.plan);
+  }
+  return !!FEATURES[feature] && FEATURES[feature].includes(planOrUser);
+}
 export function isProActive(until, now = Date.now()) { return !!until && Date.parse(until) > now; }
+export function creditsOf(row) { return Math.max(0, Number(row?.credits) || 0); }
 export function basePlanOf(row, now = Date.now()) {
+  if (isProActive(row?.smart_ai_until, now)) return 'smart_ai';
+  if (isProActive(row?.premium_until, now)) return 'premium';
+  if (isProActive(row?.pro_until, now)) return 'pro';
+  if (row?.has_paid_topup === true && creditsOf(row) > 0) return 'credits';
+  return 'free';
+}
+export function trialActive(row) {
+  return creditsOf(row) > 0 && row?.has_paid_topup !== true;
+}
+export function planOf(row, now = Date.now()) {
+  const credits = creditsOf(row);
+  if (credits > 0) return row?.has_paid_topup === true ? 'credits' : 'free_taste';
+  if (isProActive(row?.smart_ai_until, now)) return 'smart_ai';
   if (isProActive(row?.premium_until, now)) return 'premium';
   if (isProActive(row?.pro_until, now)) return 'pro';
   return 'free';
 }
-export function trialActive(row, now = Date.now()) {
-  const used = Math.max(0, Number(row?.trial_ai_uses) || 0);
-  return isProActive(row?.smart_ai_trial_expires_at, now) && used < TRIAL_AI_LIMIT;
-}
-export function planOf(row, now = Date.now()) {
-  if (isProActive(row?.smart_ai_until, now)) return 'smart_ai';
-  const base = basePlanOf(row, now);
-  if (base === 'free' && trialActive(row, now)) return 'smart_ai_trial';
-  return base;
-}
 export function publicUser(row, now = Date.now()) {
-  const plan = planOf(row, now), basePlan = basePlanOf(row, now), aiTrial = trialActive(row, now);
+  const credits = creditsOf(row);
+  const plan = planOf(row, now);
+  const basePlan = basePlanOf(row, now);
+  const hasPaidTopup = row?.has_paid_topup === true;
+  const aiTrial = credits > 0 && !hasPaidTopup;
   const trialUses = Math.max(0, Number(row?.trial_ai_uses) || 0);
   const dailyAiUses = Math.max(0, Number(row?.daily_ai_uses) || 0);
-  return { isPaymentAdmin: row.is_payment_admin === true, id: row.id, fullName: row.full_name, referralCode: row.referral_code || null, email: row.email, plan, basePlan,
-    planUntil: plan === 'smart_ai' ? row.smart_ai_until : plan === 'smart_ai_trial' ? row.smart_ai_trial_expires_at : plan === 'premium' ? row.premium_until : plan === 'pro' ? row.pro_until : null,
-    proUntil: row.pro_until || null, premiumUntil: row.premium_until || null, smartAiUntil: row.smart_ai_until || null,
-    aiTrial, trialStartedAt: row.smart_ai_trial_started_at || null, trialEndsAt: row.smart_ai_trial_expires_at || null,
-    trialUses, trialUsesRemaining: Math.max(0, TRIAL_AI_LIMIT - trialUses), dailyAiUses,
-    dailyAiRemaining: plan === 'smart_ai' ? Math.max(0, DAILY_AI_LIMIT - dailyAiUses) : 0,
-    createdAt: row.created_at };
+  const aiUsedInSession = row?.ai_used_in_session === true;
+  return {
+    isPaymentAdmin: row?.is_payment_admin === true,
+    id: row?.id,
+    fullName: row?.full_name,
+    referralCode: row?.referral_code || null,
+    email: row?.email,
+    plan,
+    basePlan,
+    credits,
+    hasCredits: credits > 0,
+    hasPaidTopup,
+    aiUsedInSession,
+    planUntil: plan === 'smart_ai' ? row?.smart_ai_until : plan === 'premium' ? row?.premium_until : plan === 'pro' ? row?.pro_until : null,
+    proUntil: row?.pro_until || null,
+    premiumUntil: row?.premium_until || null,
+    smartAiUntil: row?.smart_ai_until || null,
+    aiTrial,
+    trialStartedAt: row?.smart_ai_trial_started_at || null,
+    trialEndsAt: null,
+    trialUses,
+    trialUsesRemaining: credits,
+    dailyAiUses,
+    dailyAiRemaining: credits,
+    createdAt: row?.created_at,
+  };
 }
 export function paymentInput(body, now = new Date()) {
-  // Older app versions send no plan; they only ever offered Pro.
-  const plan = body?.plan === undefined ? 'pro' : body.plan;
-  if (!Object.hasOwn(PLANS, plan)) throw new Error('Choose Pro, Premium or SMART AI Yearly.');
+  const packId = body?.pack ?? body?.plan ?? '';
+  if (!Object.hasOwn(CREDIT_PACKS, packId)) {
+    throw new Error('Choose Starter (₱100), Sulit Shopper (₱250), Negosyo / Store (₱500), or Pakyaw / Pro (₱1,000).');
+  }
+  const pack = CREDIT_PACKS[packId];
   const reference = typeof body?.reference === 'string' ? body.reference.trim().toUpperCase() : '';
   const paidOn = typeof body?.paidOn === 'string' ? body.paidOn : '';
   if (!/^[A-Z0-9][A-Z0-9-]{5,79}$/.test(reference)) throw new Error('Enter the payment reference (6–80 letters, numbers or hyphens).');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || Number.isNaN(Date.parse(paidOn)) || new Date(paidOn).toISOString().slice(0,10) !== paidOn || paidOn > new Date(now.getTime() + 8*3600000).toISOString().slice(0,10)) throw new Error('Enter a valid payment date, not a future date.');
-  return { plan, billingPeriod: PLANS[plan].billingPeriod, amount: PLANS[plan].price, reference, paidOn };
+  return {
+    plan: pack.id,
+    pack: pack.id,
+    billingPeriod: pack.billingPeriod,
+    amount: pack.price,
+    creditsGranted: pack.credits,
+    reference,
+    paidOn,
+  };
 }

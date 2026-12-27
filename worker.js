@@ -1,6 +1,6 @@
 import { referralCode, payoutInput } from './affiliates/rules.mjs';
 import { neon } from '@neondatabase/serverless';
-import { publicUser, paymentInput, canUse, PLANS } from './payments/rules.mjs';
+import { publicUser, paymentInput, canUse, CREDIT_PACKS, FREE_TASTE_CREDITS } from './payments/rules.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
 import { handleAi, handleCart } from './ai/server.mjs';
@@ -82,7 +82,12 @@ const worker = {
         const rows = await sql`
           SELECT u.*,
             (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=u.id AND a.status='completed') AS trial_ai_uses,
-            (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=u.id AND a.status='completed' AND a.usage_date=(NOW() AT TIME ZONE 'Asia/Manila')::date) AS daily_ai_uses
+            (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=u.id AND a.status='completed' AND a.usage_date=(NOW() AT TIME ZONE 'Asia/Manila')::date) AS daily_ai_uses,
+            EXISTS(
+              SELECT 1 FROM bg_ai_actions a
+              WHERE a.user_id=u.id AND a.status='completed' AND a.destination='cart'
+                AND a.completed_at > COALESCE(u.last_purchase_saved_at, '-infinity'::timestamptz)
+            ) AS ai_used_in_session
           FROM bg_sessions s
           JOIN bg_users u ON u.id = s.user_id
           WHERE s.token = ${token} AND s.expires_at > NOW()
@@ -133,7 +138,8 @@ const worker = {
           const commissions = await sql`SELECT id,level,plan,amount::float8,created_at FROM bg_affiliate_commissions WHERE beneficiary_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ${offset}`;
           const payouts = await sql`SELECT id,amount::float8,recipient_name,status,reference,review_note,created_at,reviewed_at FROM bg_affiliate_payouts WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ${offset}`;
           const [pending] = await sql`SELECT id,amount::float8 FROM bg_affiliate_payouts WHERE user_id=${user.id} AND status='pending'`;
-          return json({summary:{...summary,available:Math.max(0,Math.round((summary.earned-summary.reserved-summary.paid)*100)/100)},eligible:user.basePlan!=='free'||user.plan==='smart_ai',eligiblePremium:user.basePlan==='premium'||user.plan==='smart_ai',commissions:commissions.slice(0,50),payouts:payouts.slice(0,50),pending,page,hasMore:commissions.length>50 || payouts.length>50});
+          const isPaidSponsor = user.hasPaidTopup || ['pro', 'premium', 'smart_ai'].includes(user.basePlan);
+          return json({summary:{...summary,available:Math.max(0,Math.round((summary.earned-summary.reserved-summary.paid)*100)/100)},eligible:isPaidSponsor,eligiblePremium:user.hasPaidTopup || ['premium', 'smart_ai'].includes(user.basePlan),commissions:commissions.slice(0,50),payouts:payouts.slice(0,50),pending,page,hasMore:commissions.length>50 || payouts.length>50});
         }
         if (pathname === '/api/affiliate/payouts' && request.method === 'POST') {
           let input; try { input=payoutInput(await readJson(request)); } catch(e) { return json({error:e.message},400); }
@@ -150,8 +156,8 @@ const worker = {
             (SELECT COUNT(*)::int FROM bg_users WHERE sponsor_id=u.id) AS direct_count,
             (SELECT COUNT(*)::int FROM bg_users b JOIN bg_users d ON b.sponsor_id=d.id WHERE d.sponsor_id=u.id) AS second_count,
             COALESCE((SELECT SUM(amount) FROM bg_affiliate_commissions WHERE beneficiary_id=u.id),0)::float8 AS earned,
-            COALESCE(u.pro_until>NOW() OR u.premium_until>NOW() OR u.smart_ai_until>NOW(),FALSE) AS eligible,
-            COALESCE(u.premium_until>NOW() OR u.smart_ai_until>NOW(),FALSE) AS "eligiblePremium"
+            COALESCE(u.has_paid_topup OR u.pro_until>NOW() OR u.premium_until>NOW() OR u.smart_ai_until>NOW() OR EXISTS(SELECT 1 FROM bg_payments bp WHERE bp.user_id=u.id AND bp.status='approved'),FALSE) AS eligible,
+            COALESCE(u.has_paid_topup OR u.premium_until>NOW() OR u.smart_ai_until>NOW(),FALSE) AS "eligiblePremium"
             FROM bg_users u WHERE EXISTS(SELECT 1 FROM bg_users WHERE sponsor_id=u.id) ORDER BY u.full_name,u.id LIMIT 51 OFFSET ${offset}`;
           return json({affiliates:rows.slice(0,50),hasMore:rows.length>50,page});
         }
@@ -193,13 +199,13 @@ const worker = {
         }
         if (pathname === '/api/subscription' && request.method === 'GET') {
           const rows = await sql`SELECT * FROM bg_payments WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 30`;
-          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'pro', billing_period: p.billing_period || (p.plan === 'pro' ? 'month' : 'year'), reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
-          return json({ user, payments, plans: PLANS });
+          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'starter', billing_period: p.billing_period || 'topup', credits_granted: Number(p.credits_granted) || 0, reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
+          return json({ user, payments, packs: CREDIT_PACKS, plans: CREDIT_PACKS });
         }
         if (pathname === '/api/subscription' && request.method === 'POST') {
           let input;
           try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }
-          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan, billing_period) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.plan}, ${input.billingPeriod}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, billing_period, amount`;
+          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan, billing_period, credits_granted) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.plan}, ${input.billingPeriod}, ${input.creditsGranted}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, billing_period, amount, credits_granted`;
           if (!rows.length) return json({ error: 'A request is already pending or this reference was already submitted. Check your payment history or contact support.' }, 409);
           return json({ payment: rows[0] }, 201);
         }
@@ -217,19 +223,25 @@ const worker = {
           if (!body || !['approved','rejected'].includes(body.status) || body.verified !== true) return json({ error: 'Confirm that you checked the actual bank transaction first.' }, 400);
           const note = typeof body.note === 'string' ? body.note.trim().slice(0,300) : '';
           if (body.status === 'rejected' && !note) return json({ error: 'Please explain why this request is rejected.' }, 400);
-          // Lock the user then the payment; one atomic statement grants the paid period only once.
-          // Pro adds one month; Premium and yearly-only SMART AI each add one year.
+          // Lock the user then the payment; one atomic statement grants the credit top-up (or legacy period) only once.
           const rows = body.status === 'approved' ? await sql`
             WITH locked_user AS MATERIALIZED (
               SELECT u.id, u.pro_until, u.premium_until, u.smart_ai_until FROM bg_users u JOIN bg_payments p ON p.user_id = u.id WHERE p.id = ${match[1]} FOR UPDATE OF u
             ), verified AS (
               UPDATE bg_payments p SET status = 'approved', review_note = ${note},
-                pro_until = CASE WHEN p.plan = 'smart_ai' THEN GREATEST(NOW(), lu.smart_ai_until) + INTERVAL '1 year'
+                credits_granted = CASE WHEN p.credits_granted > 0 THEN p.credits_granted
+                  WHEN p.plan = 'starter' THEN 250 WHEN p.plan = 'sulit' THEN 750
+                  WHEN p.plan = 'negosyo' THEN 1650 WHEN p.plan = 'pakyaw' THEN 3500
+                  ELSE 0 END,
+                pro_until = CASE WHEN p.plan IN ('starter','sulit','negosyo','pakyaw') THEN NULL
+                  WHEN p.plan = 'smart_ai' THEN GREATEST(NOW(), lu.smart_ai_until) + INTERVAL '1 year'
                   WHEN p.plan = 'premium' THEN GREATEST(NOW(), lu.premium_until) + INTERVAL '1 year'
                   ELSE GREATEST(NOW(), lu.pro_until, lu.premium_until) + INTERVAL '1 month' END, updated_at = NOW()
               FROM locked_user lu WHERE p.id = ${match[1]} AND p.user_id = lu.id AND p.status = 'pending' RETURNING p.*
             ), granted AS (
               UPDATE bg_users u SET
+                credits = u.credits + v.credits_granted,
+                has_paid_topup = CASE WHEN v.credits_granted > 0 THEN TRUE ELSE u.has_paid_topup END,
                 smart_ai_until = CASE WHEN v.plan = 'smart_ai' THEN v.pro_until ELSE u.smart_ai_until END,
                 premium_until = CASE WHEN v.plan = 'premium' THEN v.pro_until ELSE u.premium_until END,
                 pro_until = CASE WHEN v.plan = 'pro' THEN v.pro_until ELSE u.pro_until END,
@@ -247,14 +259,12 @@ const worker = {
       }
     }
 
-    // Purchase History: every read, save and delete is limited to the signed-in shopper's own rows.
+    // Purchase History: reading past records is always allowed (read-only at 0 credits); saving charges 1 credit only if no AI was used in the session.
     if (pathname === '/api/purchases' || pathname.startsWith('/api/purchases/')) {
       const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
       try {
         const user = await getSessionUser();
         if (!user) return json({ error: 'Please log in again.' }, 401);
-        // Pro and Premium only. Saved records are kept and become readable again after renewal.
-        if (!canUse(user.plan, 'history')) return json({ error: 'Purchase History needs Pro or Premium. Subscribe or renew in Account > Plans.' }, 403);
         if (pathname === '/api/purchases' && request.method === 'GET') {
           let period;
           try { period = periodInput(url.searchParams.get('year'), url.searchParams.get('month')); } catch (e) { return json({ error: e.message }, 400); }
@@ -264,7 +274,7 @@ const worker = {
             GROUP BY 1`;
           const rows = await sql`
             SELECT id, to_char(purchased_on, 'YYYY-MM-DD') AS purchased_on, store_name, estimated_total::float8 AS estimated_total,
-              amount_paid::float8 AS amount_paid, item_count, items, created_at
+              amount_paid::float8 AS amount_paid, item_count, items, credits_charged, ai_used_in_session, created_at
             FROM bg_purchases WHERE user_id = ${user.id} AND purchased_on >= ${period.from}::date AND purchased_on < ${period.to}::date
             ORDER BY purchased_on DESC, created_at DESC LIMIT 501`;
           return json({ year: period.year, month: period.month, ...summarize(yearRows, period.month), purchases: rows.slice(0, 500), truncated: rows.length > 500 });
@@ -272,17 +282,46 @@ const worker = {
         if (pathname === '/api/purchases' && request.method === 'POST') {
           let input;
           try { input = purchaseInput(await readJson(request)); } catch (e) { return json({ error: e.message }, 400); }
+          const existing = await sql`SELECT user_id FROM bg_purchases WHERE id = ${input.id} LIMIT 1`;
+          if (existing.length) {
+            return existing[0].user_id === user.id
+              ? json({ saved: true, id: input.id, amountPaid: input.amountPaid })
+              : json({ error: 'This purchase could not be saved. Please try again.' }, 409);
+          }
           const rows = await sql`
-            INSERT INTO bg_purchases (id, user_id, purchased_on, store_name, estimated_total, amount_paid, item_count, items)
-            VALUES (${input.id}, ${user.id}, ${input.purchasedOn}::date, ${input.storeName}, ${input.estimatedTotal}, ${input.amountPaid}, ${input.items.length}, ${JSON.stringify(input.items)}::jsonb)
-            ON CONFLICT (id) DO NOTHING RETURNING id`;
-          if (rows.length) return json({ saved: true, id: input.id, amountPaid: input.amountPaid }, 201);
-          // A retry of the same save must not record the purchase twice.
+            WITH locked AS MATERIALIZED (
+              SELECT u.id, u.credits, u.pro_until, u.premium_until, u.smart_ai_until,
+                EXISTS(
+                  SELECT 1 FROM bg_ai_actions a
+                  WHERE a.user_id = u.id AND a.status = 'completed' AND a.destination = 'cart'
+                    AND a.completed_at > COALESCE(u.last_purchase_saved_at, '-infinity'::timestamptz)
+                ) AS ai_used,
+                COALESCE(u.pro_until > NOW() OR u.premium_until > NOW() OR u.smart_ai_until > NOW(), FALSE) AS legacy_active
+              FROM bg_users u WHERE u.id = ${user.id} FOR UPDATE
+            ), charged AS (
+              UPDATE bg_users u
+              SET credits = u.credits - CASE WHEN l.ai_used OR l.legacy_active THEN 0 ELSE 1 END,
+                last_purchase_saved_at = NOW()
+              FROM locked l
+              WHERE u.id = l.id
+                AND (l.ai_used OR l.legacy_active OR l.credits >= 1)
+                AND NOT EXISTS (SELECT 1 FROM bg_purchases p WHERE p.id = ${input.id})
+              RETURNING u.id, l.ai_used, CASE WHEN l.ai_used OR l.legacy_active THEN 0 ELSE 1 END AS cost
+            )
+            INSERT INTO bg_purchases (id, user_id, purchased_on, store_name, estimated_total, amount_paid, item_count, items, credits_charged, ai_used_in_session)
+            SELECT ${input.id}, c.id, ${input.purchasedOn}::date, ${input.storeName}, ${input.estimatedTotal}, ${input.amountPaid}, ${input.items.length}, ${JSON.stringify(input.items)}::jsonb, c.cost, c.ai_used
+            FROM charged c
+            ON CONFLICT (id) DO NOTHING RETURNING id, credits_charged, ai_used_in_session`;
+          if (rows.length) {
+            return json({ saved: true, id: input.id, amountPaid: input.amountPaid, creditsCharged: Number(rows[0].credits_charged) || 0, aiUsedInSession: rows[0].ai_used_in_session === true }, 201);
+          }
           const mine = await sql`SELECT id FROM bg_purchases WHERE id = ${input.id} AND user_id = ${user.id}`;
-          return mine.length ? json({ saved: true, id: input.id, amountPaid: input.amountPaid }) : json({ error: 'This purchase could not be saved. Please try again.' }, 409);
+          if (mine.length) return json({ saved: true, id: input.id, amountPaid: input.amountPaid });
+          return json({ error: 'Top up credits to save new purchases (1 credit when no AI was used). Past history remains viewable and Manual Cart is free!', upgrade: 'credits' }, 403);
         }
         const one = pathname.match(/^\/api\/purchases\/([a-f0-9-]{36})$/);
         if (one && request.method === 'DELETE') {
+          if (!canUse(user, 'history')) return json({ error: 'Top up credits to delete or edit saved history. Past records remain viewable in read-only mode.', upgrade: 'credits' }, 403);
           const rows = await sql`DELETE FROM bg_purchases WHERE id = ${one[1]} AND user_id = ${user.id} RETURNING id`;
           return rows.length ? json({ deleted: true }) : json({ error: 'This record was not found. Refresh your history.' }, 404);
         }
@@ -292,16 +331,20 @@ const worker = {
       }
     }
 
-    // My Store (Premium): stock, sales and utang. Every row is limited to the signed-in owner's own store.
+    // My Store: viewing saved stock, sales and utang is always allowed (read-only at 0 credits); new actions require available credits.
     if (pathname === '/api/store' || pathname.startsWith('/api/store/')) {
       const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
       try {
         const user = await getSessionUser();
         if (!user) return json({ error: 'Please log in again.' }, 401);
-        // Premium only. Saved records are kept and become readable again after renewal.
-        if (!canUse(user.plan, 'store')) return json({ error: 'My Store needs Premium. Subscribe or renew in Account > Plans.' }, 403);
         const today = manilaDate();
         const method = request.method;
+        if (method !== 'GET' && !canUse(user, 'store')) {
+          const activeAi = await sql`SELECT 1 FROM bg_ai_actions WHERE user_id = ${user.id} AND status = 'reserved' AND created_at > NOW() - INTERVAL '2 minutes' LIMIT 1`;
+          if (!activeAi.length) {
+            return json({ error: 'Top up credits to record new My Store transactions. Past records remain viewable in read-only mode.', upgrade: 'credits' }, 403);
+          }
+        }
 
         if (pathname === '/api/store' && method === 'GET') {
           const items = await sql`
@@ -489,15 +532,15 @@ const worker = {
         const salt = randomHex(16);
         const digest = await hashPassword(password, salt);
         const passwordHash = `${salt}:${digest}`;
-        const userPlan = 'free'; // Paid access still requires approval; the separate trial timestamps grant AI only.
+        const userPlan = 'free'; // New sign-ups receive 25 non-expiring Free Taste credits.
 
         const inserted = await sql`
-          INSERT INTO bg_users (full_name, email, password_hash, plan, sponsor_id, smart_ai_trial_started_at, smart_ai_trial_expires_at)
-          VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan},
+          INSERT INTO bg_users (full_name, email, password_hash, plan, credits, has_paid_topup, sponsor_id, smart_ai_trial_started_at, smart_ai_trial_expires_at)
+          VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan}, ${FREE_TASTE_CREDITS}, FALSE,
             CASE WHEN ${cleanEmail}='jdabblogger@gmail.com' THEN NULL ELSE COALESCE(
               (SELECT id FROM bg_users WHERE referral_code = ${referralCode(body.referralCode)}),
               (SELECT id FROM bg_users WHERE LOWER(TRIM(email))='jdabblogger@gmail.com')
-            ) END, NOW(), NOW() + INTERVAL '3 days')
+            ) END, NOW(), NULL)
           RETURNING *
         `;
         const newUser = inserted[0];
@@ -611,7 +654,7 @@ const worker = {
     // PATCH /api/auth/plan
     // ----------------------------------------------------
     if (pathname === '/api/auth/plan') {
-      return Response.json({ error: 'Paid plans require a verified payment. Open Account to subscribe.' }, { status: 403 });
+      return Response.json({ error: 'Credits require a verified top-up payment. Open Account > Buy Credits.' }, { status: 403 });
     }
 
     // ----------------------------------------------------

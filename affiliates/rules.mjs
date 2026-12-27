@@ -1,5 +1,17 @@
 export const MIN_PAYOUT = 500;
-export const COMMISSIONS = Object.freeze({ pro: [10, 5], premium: [250, 50] });
+export const AFFILIATE_RATES = Object.freeze({ level1: 0.15, level2: 0.05 });
+export function creditPackCommissions(amount) {
+  const n = Number(amount) || 0;
+  return [Math.round(n * AFFILIATE_RATES.level1 * 100) / 100, Math.round(n * AFFILIATE_RATES.level2 * 100) / 100];
+}
+export const COMMISSIONS = Object.freeze({
+  starter: creditPackCommissions(100),
+  sulit: creditPackCommissions(250),
+  negosyo: creditPackCommissions(500),
+  pakyaw: creditPackCommissions(1000),
+  pro: [10, 5],
+  premium: [250, 50],
+});
 export function referralCode(value) { return typeof value === 'string' && /^BG-[A-F0-9]{20}$/.test(value.toUpperCase()) ? value.toUpperCase() : null; }
 export function payoutInput(body) {
   const amount = Number(body?.amount);

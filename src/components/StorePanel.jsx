@@ -150,7 +150,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
     try { const result = await api('/api/store'); if (mine === request.current) { setData(result); setError('') } }
     catch (e) { if (mine === request.current) setError(e.message) }
   }
-  useEffect(() => { if (allowed) load() }, [allowed])
+  useEffect(() => { load() }, [allowed])
 
   // Everything said in this recording is read again each time, so a corrected phrase replaces the earlier guess.
   const [reply, say] = useBuddy()
@@ -204,20 +204,25 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
     setBusy(true); setError(''); setNotice('')
     try { await work(); await load() } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
-  const saveSale = () => run(async () => {
-    // One id per sale, so a retry after a weak signal cannot record it twice.
-    if (!saleId.current) saleId.current = crypto.randomUUID()
-    const result = await api('/api/store/sales', { method: 'POST', body: JSON.stringify({ id: saleId.current, kind, customerName, lines: lines.map(l => ({ itemId: l.itemId, qty: l.qty })) }) })
-    saleId.current = ''
-    setNotice(kind === 'credit' ? `Utang of ${peso(result.total ?? total)} listed under ${result.customerName || customerName}.` : `Sale of ${peso(result.total ?? total)} saved.`)
-    say(storeSavedReply(kind, peso(result.total ?? total)))
-    setLines([]); setCustomerName(''); setMore(false); mic.clear()
-  })
+  const saveSale = () => {
+    if (!allowed) { onUpgrade?.(); return }
+    return run(async () => {
+      // One id per sale, so a retry after a weak signal cannot record it twice.
+      if (!saleId.current) saleId.current = crypto.randomUUID()
+      const result = await api('/api/store/sales', { method: 'POST', body: JSON.stringify({ id: saleId.current, kind, customerName, lines: lines.map(l => ({ itemId: l.itemId, qty: l.qty })) }) })
+      saleId.current = ''
+      setNotice(kind === 'credit' ? `Utang of ${peso(result.total ?? total)} listed under ${result.customerName || customerName}.` : `Sale of ${peso(result.total ?? total)} saved.`)
+      say(storeSavedReply(kind, peso(result.total ?? total)))
+      setLines([]); setCustomerName(''); setMore(false); mic.clear()
+    })
+  }
   const undoSale = sale => {
+    if (!allowed) { onUpgrade?.(); return }
     if (!window.confirm(`Remove ${num(sale.qty)} ${sale.itemName} (${peso(sale.total)})? The stock will be returned.`)) return
     run(async () => { await api(`/api/store/sales/${sale.id}`, { method: 'DELETE' }); setNotice('Entry removed and stock returned.') })
   }
   const pay = async (customer, amount, id) => {
+    if (!allowed) { onUpgrade?.(); return }
     setBusy(true); setNotice('')
     try {
       const result = await api(`/api/store/customers/${customer.id}/payments`, { method: 'POST', body: JSON.stringify({ id, amount }) })
@@ -227,6 +232,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
     } finally { setBusy(false) }
   }
   const savePayDraft = async () => {
+    if (!allowed) { onUpgrade?.(); return }
     if (!payId.current) payId.current = crypto.randomUUID()
     setError('')
     try { await pay({ id: payDraft.customerId, name: payDraft.customerName }, payDraft.amount, payId.current); payId.current = ''; setPayDraft(null); mic.clear() }
@@ -234,6 +240,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
   }
   const addStock = e => {
     e.preventDefault()
+    if (!allowed) { onUpgrade?.(); return }
     run(async () => {
       if (!stockId.current) stockId.current = crypto.randomUUID()
       await api('/api/store/stock', { method: 'POST', body: JSON.stringify({ id: stockId.current, items: [{ name: newItem.name, qty: newItem.qty, unitPrice: newItem.cost, unit: 'pcs' }], cashMarkup: reseller.cashMarkup, creditExtra: reseller.creditExtra }) })
@@ -241,26 +248,28 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
       setNotice(`${newItem.name.trim()} added to your stock.`); setNewItem({ name: '', qty: '', cost: '' })
     })
   }
-  const saveItem = (item, form) => run(async () => { await api(`/api/store/items/${item.id}`, { method: 'PATCH', body: JSON.stringify(form) }); setNotice(`${form.name.trim()} updated.`) })
+  const saveItem = (item, form) => {
+    if (!allowed) { onUpgrade?.(); return }
+    return run(async () => { await api(`/api/store/items/${item.id}`, { method: 'PATCH', body: JSON.stringify(form) }); setNotice(`${form.name.trim()} updated.`) })
+  }
   const deleteItem = item => {
+    if (!allowed) { onUpgrade?.(); return }
     if (!window.confirm(`Remove ${item.name} from your stock list? Past sales stay in your records.`)) return
     run(async () => { await api(`/api/store/items/${item.id}`, { method: 'DELETE' }); setLines(prev => prev.filter(l => l.itemId !== item.id)); setNotice(`${item.name} removed.`) })
   }
-
-  if (!allowed) return (
-    <section className="bg-shopping-panel bg-history" aria-label="My Store">
-      <h2>My Store</h2>
-      <p>For sari-sari store owners: say what was sold or taken on utang instead of writing it down. BudgetGuard keeps your stock, the day’s sales and profit, and each person’s utang.</p>
-      <p>Included in Premium (₱1,500/year).</p>
-      <button type="button" className="bg-primary-button" onClick={onUpgrade}>Get Premium · ₱1,500/year</button>
-    </section>
-  )
 
   const summary = data?.summary
   const receivable = customers.reduce((s, c) => s + Math.max(0, c.balance), 0)
 
   return (
     <section className="bg-store bg-history" aria-label="My Store">
+      {!allowed && (
+        <div className="bg-aff-card" role="status">
+          <strong>Read-Only Mode (0 credits)</strong>
+          <p>Your stock, daily/monthly sales, and customer utang records remain viewable. Top up credits to record new sales, stock, or payments.</p>
+          <button type="button" className="bg-primary-button" onClick={onUpgrade}>Top Up Credits to Continue</button>
+        </div>
+      )}
       <div className="bg-subtabs bg-subtabs-grid" role="tablist" aria-label="My Store sections">
         {[['voice', 'Voice'], ['sell', 'Sell'], ['stock', `Stock${needs.length ? ` (${needs.length})` : ''}`], ['utang', 'Utang']].map(([id, label]) =>
           <button key={id} type="button" role="tab" aria-selected={tab === id} disabled={busy} onClick={() => { if (mic.listening) mic.stop(); setTab(id); setNotice(''); setError('') }}>{label}</button>)}
@@ -283,32 +292,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
           </label>}
 
         </>}
-          {tab === 'voice' && (aiAllowed ? <SmartAIVoice allowed mode="store" reseller={reseller} onBeforeStart={() => Boolean(data)} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} /> : <>
-          <div className="bg-mic-wrap">
-            <button type="button" className={`bg-mic ${mic.listening ? 'is-recording' : 'is-ready'}`} aria-pressed={mic.listening} aria-label={mic.listening ? 'Stop Recording' : 'Store Mic'} onClick={mic.listening ? mic.stop : startMic}>
-              <span className="bg-mic-ring" aria-hidden="true" /><span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />
-              <span className="bg-mic-core">
-                {mic.listening
-                  ? <svg viewBox="0 0 24 24" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
-                  : <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></svg>}
-              </span>
-            </button>
-            <p className="bg-mic-label" aria-live="polite">{mic.listening ? 'Listening… tap to stop' : 'Tap the mic and say the sale'}</p>
-          </div>
-          <div className="bg-store-langs">
-            {['fil-PH', 'en-PH'].map(l => <button key={l} type="button" disabled={mic.listening} aria-pressed={lang === l} onClick={() => setLang(l)}>{l === 'fil-PH' ? 'Tagalog' : 'English'}</button>)}
-          </div>
-          <VoiceMode mode={voiceMode} onChange={setVoiceMode} disabled={mic.listening} /><BuddyVoiceToggle />
-          {mic.transcript && <p className="bg-store-heard">“{mic.transcript}”</p>}
-          {mic.error && <p role="status">{mic.error}</p>}
-          {more && <p role="status">One sale or utang at a time. Save this one first, then tap the mic again for the next.</p>}
-          <details className="bg-store-tips"><summary>What to say</summary>
-            <p>“<b>Benta</b> dalawang sardinas at isang mantika” for a cash sale.</p>
-            <p>“<b>Utang ni</b> Aling Nena dalawang sardinas” to list it under her name at the utang price.</p>
-            <p>“<b>Bayad ni</b> Aling Nena 50” when she pays.</p>
-            <p>Say the item as it is named in your Stock. Tap the mic again to stop, check the list, then save. Voice needs internet; tapping the items below works the same way.</p>
-          </details>
-          </>)}
+          {tab === 'voice' && <SmartAIVoice allowed={aiAllowed} mode="store" reseller={reseller} onBeforeStart={() => Boolean(data)} onUpgrade={onAiUpgrade} onUsage={onUsage} onStoreSaved={load} />}
 
           {payDraft && <div className="bg-shopping-panel" aria-label="Payment heard">
             <h2>Utang payment</h2>

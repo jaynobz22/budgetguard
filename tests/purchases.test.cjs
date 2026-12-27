@@ -19,7 +19,7 @@ before(async()=> {
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
  await db.exec(fs.readFileSync('ai/setup.sql','utf8'));
  await db.exec(fs.readFileSync('purchases/setup.sql','utf8'));
- await db.exec(`INSERT INTO bg_users(full_name,email,plan,pro_until) VALUES ('Pro','pro@example.test','paid',NOW()+INTERVAL '20 days'),('Pro Two','pro2@example.test','paid',NOW()+INTERVAL '20 days'),('Free','free@example.test','paid',NULL); INSERT INTO bg_sessions(token,user_id) VALUES ('pro-token',1),('pro2-token',2),('free-token',3);`);
+ await db.exec(`INSERT INTO bg_users(full_name,email,plan,credits) VALUES ('Pro','pro@example.test','paid',10),('Pro Two','pro2@example.test','paid',10),('Free','free@example.test','free',0); INSERT INTO bg_sessions(token,user_id) VALUES ('pro-token',1),('pro2-token',2),('free-token',3);`);
  globalThis.__purchaseTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('purchases/rules.mjs')).href);
  const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__purchaseTestSql;').replace("'./payments/rules.mjs'",href('payments/rules.mjs')).replace("'./purchases/rules.mjs'",href('purchases/rules.mjs')).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href)).replace("'./ai/server.mjs'",href('ai/server.mjs'));
@@ -39,11 +39,19 @@ test('a month runs from its first day to the first day of the next month; a year
  assert.deepEqual(rules.periodInput('2026',null),{year:2026,month:null,from:'2026-01-01',to:'2027-01-01'});
  assert.throws(()=>rules.periodInput('2026','13')); assert.throws(()=>rules.periodInput('abc'));
 });
-test('Purchase History is Pro only: no sign-in is refused, and Free cannot save, read or delete',async()=>{
+test('Purchase History is read-only at 0 credits; saving without AI deducts 1 credit, saving after AI deducts 0 credits',async()=>{
  assert.equal((await call('/api/purchases?year=2026',{token:'bad'})).status,401);
+ assert.equal((await call('/api/purchases?year=2026',{token:'free-token'})).status,200);
  assert.equal((await call('/api/purchases',{token:'free-token',method:'POST',body:purchase(90,'2026-12-01')})).status,403);
- assert.equal((await call('/api/purchases?year=2026',{token:'free-token'})).status,403);
  assert.equal((await call('/api/purchases/'+uuid(90),{token:'free-token',method:'DELETE'})).status,403);
+ // Simulate an AI cart action in the current session for user 3 (free-token, 0 credits remaining): saving must cost 0 credits and succeed!
+ await db.query(`INSERT INTO bg_ai_actions(id,user_id,request_id,kind,status,destination,usage_date,credits_charged,completed_at) VALUES ('ai-free-sess',3,'req-free-sess','voice','completed','cart',CURRENT_DATE,1,NOW())`);
+ const savedWithAi = await call('/api/purchases',{token:'free-token',method:'POST',body:purchase(91,'2026-12-01')});
+ assert.equal(savedWithAi.status,201);
+ assert.equal(savedWithAi.data.creditsCharged,0);
+ assert.equal(savedWithAi.data.aiUsedInSession,true);
+ // Next save without a new AI action requires 1 credit and is refused at 0 credits.
+ assert.equal((await call('/api/purchases',{token:'free-token',method:'POST',body:purchase(92,'2026-12-01')})).status,403);
 });
 test('monthly and yearly totals add up what was actually paid, from saved purchases only',async()=>{
  assert.equal((await call('/api/purchases',{method:'POST',body:purchase(1,'2026-11-05')})).status,201);
@@ -69,12 +77,14 @@ test('records are private: another account cannot see, overwrite or delete them'
  assert.equal((await call('/api/purchases/'+uuid(3),{token:'pro2-token',method:'DELETE'})).status,404);
  assert.equal((await call('/api/purchases?year=2026&month=12')).data.total,490.25);
 });
-test('deleting a record removes it from the totals; expired Pro keeps the records but locks them',async()=>{
+test('deleting a record removes it from the totals; 0 credits keeps records readable (read-only) and unlocks on top-up',async()=>{
  assert.equal((await call('/api/purchases/'+uuid(3),{method:'DELETE'})).status,200);
  assert.equal((await call('/api/purchases?year=2026&month=12')).data.total,250.25);
- await db.query(`UPDATE bg_users SET pro_until=NOW()-INTERVAL '1 day' WHERE id=1`);
- assert.equal((await call('/api/purchases?year=2026')).status,403);
- await db.query(`UPDATE bg_users SET pro_until=NOW()+INTERVAL '1 month' WHERE id=1`);
+ await db.query(`UPDATE bg_users SET credits=0 WHERE id=1`);
+ assert.equal((await call('/api/purchases?year=2026')).status,200);
+ assert.equal((await call('/api/purchases?year=2026')).data.total,490.25);
+ assert.equal((await call('/api/purchases/'+uuid(2),{method:'DELETE'})).status,403);
+ await db.query(`UPDATE bg_users SET credits=10 WHERE id=1`);
  assert.equal((await call('/api/purchases?year=2026')).data.total,490.25);
 });
 test('the CSV has one row per item and neutralises text that looks like a formula',()=>{

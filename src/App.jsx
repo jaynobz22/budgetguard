@@ -153,13 +153,13 @@ function App() {
     }
   }
 
-  // A locked feature sends the shopper to Plans with the payment pop-up for that plan.
-  const upgrade = plan => { setRequestedPlan(plan); setAccountSubTab('profile'); setActiveTab('account') }
-  const canVoice = canUse(user.plan, 'voice')
-  const canHistory = canUse(user.plan, 'history')
-  const canResell = canUse(user.plan, 'reseller')
-  const canStore = canUse(user.plan, 'store')
-  const aiAllowed = canUse(user.plan, 'ai_voice')
+  // A gated feature sends the shopper to Buy Credits with the selected pack pop-up.
+  const upgrade = pack => { setRequestedPlan(pack || 'negosyo'); setAccountSubTab('profile'); setActiveTab('account') }
+  const canVoice = canUse(user, 'voice')
+  const canHistory = canUse(user, 'history')
+  const canResell = canUse(user, 'reseller')
+  const canStore = canUse(user, 'store')
+  const aiAllowed = canUse(user, 'ai_voice')
   const inStore = activeTab === 'cart' && cartMode === 'store'
   // Items running low in the store go back on the shopping list at their last capital price.
   const restock = list => {
@@ -256,14 +256,14 @@ function App() {
     <div className="w-full max-w-md mx-auto px-3.5 pb-44 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
       <BudgetGuardHeader user={user} />
       <OfflineNotice />
-      <SmartAIBanner user={user} onUpgrade={() => upgrade('smart_ai')} />
+      <SmartAIBanner user={user} onUpgrade={() => upgrade('negosyo')} />
 
       {activeTab === 'account' && (
         <section aria-label="Account settings">
           <h2 className="bg-panel-title">Account</h2>
           <div className="bg-subtabs bg-subtabs-5 mb-4" role="tablist" aria-label="Account sections">
             {[
-              ['profile', 'Plans'],
+              ['profile', 'Buy Credits'],
               ['history', 'History'],
               ['affiliate', 'Affiliate'],
               ['settings', 'Settings'],
@@ -292,7 +292,7 @@ function App() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${canVoice ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-                    {user.plan === 'smart_ai' ? 'SMART AI' : user.plan === 'smart_ai_trial' ? 'AI FREE TASTE' : user.plan === 'premium' ? 'PREMIUM' : user.plan === 'pro' ? 'PRO' : 'FREE'}
+                    {`${Number(user.credits || 0).toLocaleString('en-PH')} CREDITS`}
                   </span>
                   <button
                     type="button"
@@ -311,8 +311,8 @@ function App() {
             </>
           )}
 
-          {accountSubTab === 'history' && <PurchaseHistory isPro={canHistory} onUpgrade={() => upgrade('pro')} />}
-          {accountSubTab === 'affiliate' && <AffiliatePanel user={user} onUpgrade={() => upgrade('pro')} />}
+          {accountSubTab === 'history' && <PurchaseHistory isPro={canHistory} onUpgrade={() => upgrade('negosyo')} />}
+          {accountSubTab === 'affiliate' && <AffiliatePanel user={user} onUpgrade={() => upgrade('starter')} />}
           {accountSubTab === 'admin' && <PaymentAdmin user={user} embedded />}
           {accountSubTab === 'settings' && <SettingsBar />}
           {accountSubTab === 'help' && <HelpSubTabs />}
@@ -325,7 +325,7 @@ function App() {
         <button type="button" role="tab" aria-selected={cartMode === 'shop'} onClick={() => setCartMode('shop')}>Shopping</button>
         <button type="button" role="tab" aria-selected={cartMode === 'store'} onClick={() => setCartMode('store')}>My Store</button>
       </div>}
-      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('premium')} onRestock={restock} aiAllowed={aiAllowed} onAiUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} />}
+      {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('negosyo')} onRestock={restock} aiAllowed={aiAllowed} onAiUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} />}
 
       {activeTab === 'cart' && cartMode === 'shop' && <>
       <BudgetGuardrail
@@ -340,7 +340,7 @@ function App() {
 
       <details className="bg-shopping-options">
         <summary>Reseller selling prices</summary>
-        <ResellerPanel settings={resellerSettings} onChange={setReseller} cart={cart} locked={!canResell} onUpgrade={() => upgrade('premium')} />
+        <ResellerPanel settings={resellerSettings} onChange={setReseller} cart={cart} locked={!canResell} onUpgrade={() => upgrade('negosyo')} />
       </details>
 
       <div className="bg-shopping-workspace">
@@ -351,12 +351,12 @@ function App() {
             ))}
           </div>
           <div role="tabpanel" id={`panel-${shoppingTool}`} aria-labelledby={`tool-${shoppingTool}`}>
-            {shoppingTool === 'voice' && (aiAllowed
-              ? <SmartAIVoice allowed mode="cart" reseller={resellerSettings} onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession} onApplySettings={applyVoiceSettings} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
-              : <VoiceInput onAddItem={(name, qty, price, unit) => addItem(name, qty, price, unit, true)} onUndo={removeLastItem} allowed={canVoice} onUpgrade={() => upgrade('pro')} />)}
+            {shoppingTool === 'voice' && (
+              <SmartAIVoice allowed={aiAllowed} mode="cart" reseller={resellerSettings} onUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} onApplySettings={applyVoiceSettings} onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit, true))} />
+            )}
             {shoppingTool === 'scan' && <>
-            <SmartAIScanner allowed={canUse(user.plan, 'ai_camera')} canStore={canStore} reseller={reseller}
-              onUpgrade={() => upgrade('smart_ai')} onUsage={refreshSession}
+            <SmartAIScanner allowed={canUse(user, 'ai_camera')} canStore={canStore} reseller={reseller}
+              onUpgrade={() => upgrade('negosyo')} onUsage={refreshSession}
               onCartItems={items => items.forEach(i => addItem(i.name, i.qty, i.unitPrice, i.unit))} />
             <ManualAdd scanOnly onAdd={addItem} />
             </>}
@@ -378,9 +378,10 @@ function App() {
               cart={cart}
               total={runningTotal}
               isPro={canHistory}
+              aiUsedInSession={user.aiUsedInSession === true}
               defaultStore={activeStore}
-              onSaved={() => setCart([])}
-              onUpgrade={() => upgrade('pro')}
+              onSaved={() => { setCart([]); refreshSession() }}
+              onUpgrade={() => upgrade('negosyo')}
               onViewHistory={() => { setAccountSubTab('history'); setActiveTab('account') }}
             />
             <button

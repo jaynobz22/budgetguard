@@ -172,13 +172,13 @@ export default function VoiceInput({ onAddItem, onUndo, allowed = false, onUpgra
 
   const upgradeCard = (
     <div className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0 mt-2">
-      <h3 className="text-xs font-semibold text-accent-bright mb-1.5">Voice needs Pro or Premium</h3>
-      <p className="text-xs text-soft mb-3">Voice recording of item, price and quantity is not in the Free plan. It is included in Pro and Premium.</p>
+      <h3 className="text-xs font-semibold text-accent-bright mb-1.5">Top Up Credits to Continue</h3>
+      <p className="text-xs text-soft mb-3">Voice commands use 1 credit per command/batch. Manual Cart entry is always free!</p>
       <button
         onClick={() => { onUpgrade?.(); closeUpgrade() }}
         className="w-full bg-accent text-on-accent py-2 rounded-lg text-xs font-semibold min-h-[40px]"
       >
-        Get Pro · ₱150/month
+        Buy Credits · Starting at ₱100
       </button>
       <button onClick={closeUpgrade} className="mt-2 text-xs text-accent-bright underline">Close</button>
     </div>

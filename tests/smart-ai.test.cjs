@@ -24,11 +24,11 @@ before(async () => {
   const { PGlite } = await import('@electric-sql/pglite'); db = new PGlite();
   await db.exec(`CREATE TABLE bg_users(id SERIAL PRIMARY KEY,full_name TEXT,email TEXT UNIQUE,password_hash TEXT,plan TEXT,created_at TIMESTAMPTZ DEFAULT NOW(),is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE); CREATE TABLE bg_sessions(token TEXT PRIMARY KEY,user_id INTEGER REFERENCES bg_users(id),expires_at TIMESTAMPTZ DEFAULT NOW()+INTERVAL '7 days');`);
   for (const file of ['payments/setup.sql', 'ai/setup.sql', 'affiliates/setup.sql', 'store/setup.sql']) await db.exec(fs.readFileSync(file, 'utf8'));
-  await db.exec(`INSERT INTO bg_users(full_name,email,plan,smart_ai_trial_started_at,smart_ai_trial_expires_at) VALUES ('Trial','trial@test.invalid','free',NOW(),NOW()+INTERVAL '3 days');
-    INSERT INTO bg_users(full_name,email,plan,smart_ai_until) VALUES ('Smart','smart@test.invalid','paid',NOW()+INTERVAL '200 days');
-    INSERT INTO bg_users(full_name,email,plan) VALUES ('Free','free@test.invalid','free');
-    INSERT INTO bg_users(full_name,email,plan,pro_until) VALUES ('Pro','pro@test.invalid','paid',NOW()+INTERVAL '20 days');
-    INSERT INTO bg_users(full_name,email,plan,premium_until) VALUES ('Premium','premium@test.invalid','paid',NOW()+INTERVAL '20 days');
+  await db.exec(`INSERT INTO bg_users(full_name,email,plan,credits,has_paid_topup) VALUES ('Trial','trial@test.invalid','free',25,FALSE);
+    INSERT INTO bg_users(full_name,email,plan,credits,has_paid_topup) VALUES ('Smart','smart@test.invalid','paid',500,TRUE);
+    INSERT INTO bg_users(full_name,email,plan,credits,has_paid_topup) VALUES ('Free','free@test.invalid','free',0,FALSE);
+    INSERT INTO bg_users(full_name,email,plan,credits,has_paid_topup) VALUES ('Pro','pro@test.invalid','free',10,FALSE);
+    INSERT INTO bg_users(full_name,email,plan,credits,has_paid_topup) VALUES ('Premium','premium@test.invalid','free',10,FALSE);
     INSERT INTO bg_users(full_name,email,plan,is_payment_admin) VALUES ('Admin','admin@test.invalid','free',TRUE);
     INSERT INTO bg_sessions(token,user_id) VALUES ('trial',1),('smart',2),('free',3),('pro',4),('premium',5),('admin',6);`);
   globalThis.__smartAiSql = async (chunks, ...values) => (await db.query(chunks.reduce((s, c, i) => s + c + (i < values.length ? '$' + (i + 1) : ''), ''), values)).rows;
@@ -40,50 +40,53 @@ before(async () => {
 });
 after(async () => { await db?.close(); delete globalThis.__smartAiSql; });
 
-test('SMART AI is one-time PHP2990 for one year, top-tier, with no monthly product', () => {
-  assert.equal(rules.SMART_AI_PRICE, 2990); assert.equal(rules.PLANS.smart_ai.period, 'year');
-  assert.equal(rules.PLANS.smart_ai_monthly, undefined);
-  assert.equal(rules.paymentInput({ plan: 'smart_ai', reference: 'SMART-001', paidOn: '2026-12-23' }, new Date('2026-12-23T08:00:00Z')).amount, 2990);
-  assert.throws(() => rules.paymentInput({ plan: 'smart_ai_monthly', reference: 'SMART-001', paidOn: '2026-12-23' }, new Date('2026-12-23T08:00:00Z')));
-  for (const feature of ['voice', 'history', 'reseller', 'store', 'ai_camera', 'ai_voice']) assert.equal(rules.canUse('smart_ai', feature), true);
-  assert.equal(rules.canUse('smart_ai_trial', 'store'), false); assert.equal(rules.canUse('smart_ai_trial', 'voice'), false);
+test('Credit packs are Pay-As-You-Go with no expiration and unlock all features when credits > 0', () => {
+  assert.equal(rules.CREDIT_PACKS.pakyaw.price, 1000); assert.equal(rules.CREDIT_PACKS.pakyaw.credits, 3500);
+  assert.equal(rules.CREDIT_PACKS.negosyo.badge, 'Most Popular'); assert.equal(rules.CREDIT_PACKS.pakyaw.badge, 'Best Value');
+  assert.equal(rules.paymentInput({ pack: 'negosyo', reference: 'NEGO-001', paidOn: '2026-12-23' }, new Date('2026-12-23T08:00:00Z')).creditsGranted, 1650);
+  for (const feature of ['voice', 'history', 'reseller', 'store', 'ai_camera', 'ai_voice']) assert.equal(rules.canUse('free_taste', feature), true);
+  assert.equal(rules.canUse('free', 'manual'), true); assert.equal(rules.canUse('free', 'voice'), false);
 });
-test('trial starts at sign-up, expires after 72 hours or 25 uses, and never removes a paid base plan', async () => {
-  const now = Date.parse('2026-12-23T00:00:00Z');
-  const trial = rules.publicUser({ smart_ai_trial_expires_at: '2026-12-26T00:00:00Z', trial_ai_uses: 24 }, now);
-  assert.equal(trial.plan, 'smart_ai_trial'); assert.equal(trial.trialUsesRemaining, 1);
-  assert.equal(rules.publicUser({ smart_ai_trial_expires_at: '2026-12-26T00:00:00Z', trial_ai_uses: 25 }, now).plan, 'free');
-  assert.equal(rules.publicUser({ smart_ai_trial_expires_at: '2026-12-22T00:00:00Z' }, now).plan, 'free');
-  const pro = rules.publicUser({ pro_until: '2027-01-01', smart_ai_trial_expires_at: '2026-12-26T00:00:00Z' }, now);
-  assert.equal(pro.plan, 'pro'); assert.equal(pro.aiTrial, true); assert.equal(rules.canUse(pro.plan, 'history'), true);
+test('new sign-up grants 25 non-expiring Free Taste credits and unlocks all features', async () => {
+  const user25 = rules.publicUser({ credits: 25, has_paid_topup: false });
+  assert.equal(user25.plan, 'free_taste'); assert.equal(user25.credits, 25); assert.equal(user25.trialEndsAt, null);
+  const zero = rules.publicUser({ credits: 0, has_paid_topup: false });
+  assert.equal(zero.plan, 'free'); assert.equal(zero.hasCredits, false);
   const registered = await call('/api/auth/register', { method: 'POST', body: { fullName: 'Brand New', email: 'brand-new@test.invalid', password: 'test-password-only' } });
-  assert.equal(registered.data.user.plan, 'smart_ai_trial');
-  const hours = (Date.parse(registered.data.user.trialEndsAt) - Date.parse(registered.data.user.trialStartedAt)) / 3600000;
-  assert.equal(hours, 72);
+  assert.equal(registered.data.user.plan, 'free_taste');
+  assert.equal(registered.data.user.credits, 25);
+  assert.equal(registered.data.user.trialEndsAt, null);
 });
-test('Free, Pro and Premium without trial cannot call AI; a trial scan saves once and replay does not duplicate', async () => {
-  for (const token of ['free', 'pro', 'premium']) assert.equal((await call('/api/ai/scan', { token, method: 'POST', body: scan(100) })).status, 403);
+test('0-credit accounts cannot call AI; scan deducts 2 credits, voice deducts 1 credit, and replay does not double-charge', async () => {
+  assert.equal((await call('/api/ai/scan', { token: 'free', method: 'POST', body: scan(100) })).status, 403);
   mock(clearScan);
   const first = await call('/api/ai/scan', { method: 'POST', body: scan(1) });
   assert.equal(first.status, 200, JSON.stringify(first)); assert.equal(first.data.saved, true); assert.equal(first.data.item.qty, 2);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 23);
   const replay = await call('/api/ai/scan', { method: 'POST', body: scan(1) });
   assert.equal(replay.data.replay, true);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 23);
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM bg_cart_items WHERE user_id=1')).rows[0].n, 1);
-  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM bg_ai_actions WHERE user_id=1 AND status='completed'")).rows[0].n, 1);
   const cart = await call('/api/cart'); assert.equal(cart.data.items[0].name, 'Lucky Me Pancit Canton'); assert.equal(cart.data.items[0].subtotal, 37);
 });
-test('an unclear scan consumes the completed AI action but never saves a guessed item', async () => {
+test('an unclear scan consumes 2 credits but never saves a guessed item; Gemini failure refunds credits', async () => {
   mock({ item_name: '', price: 0, quantity: 0, clear: false, confidence: 0.2 });
   const result = await call('/api/ai/scan', { method: 'POST', body: scan(2) });
   assert.equal(result.data.saved, false);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 21);
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM bg_cart_items WHERE user_id=1')).rows[0].n, 1);
-  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM bg_ai_actions WHERE user_id=1 AND status='completed'")).rows[0].n, 2);
+  mock({}, 500);
+  const failed = await call('/api/ai/scan', { method: 'POST', body: scan(202) });
+  assert.equal(failed.status, 503);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 21);
 });
-test('natural Taglish voice adds cart items and returns the same result on retry', async () => {
+test('natural Taglish voice deducts 1 credit per batch, adds items, and returns the same result on retry', async () => {
   mock(cartVoice);
   const first = await call('/api/ai/voice', { method: 'POST', body: voice(3) });
   assert.equal(first.status, 200, JSON.stringify(first)); assert.equal(first.data.items.length, 1);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 20);
   const again = await call('/api/ai/voice', { method: 'POST', body: voice(3) }); assert.equal(again.data.replay, true);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 20);
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM bg_cart_items WHERE user_id=1')).rows[0].n, 2);
 });
 test('SMART AI store voice uses existing stock and server prices, never an AI-invented sale price', async () => {
@@ -111,42 +114,37 @@ test('SMART AI camera can add store stock with the current editable markup', asy
   const item = (await db.query("SELECT cash_price::float8 AS cash,credit_price::float8 AS credit,stock::float8 AS stock FROM bg_store_items WHERE user_id=2 AND name='Lucky Me Pancit Canton'")).rows[0];
   assert.equal(item.cash, 24.05); assert.equal(item.credit, 25.9); assert.equal(item.stock, 2);
 });
-test('25 trial actions are enforced atomically and the 26th is refused', async () => {
-  await db.query(`DELETE FROM bg_ai_actions WHERE user_id=1`);
-  await db.query(`INSERT INTO bg_ai_actions(id,user_id,request_id,kind,status,usage_date,estimated_cost,completed_at)
-    SELECT id,1,id,'scan','completed',CURRENT_DATE,0.015,NOW() FROM (SELECT '00000000-0000-4000-8000-'||LPAD((1000+n)::text,12,'0') AS id FROM generate_series(1,24) n) x`);
+test('concurrent AI scan requests cannot overdraw remaining credits below zero', async () => {
+  await db.query(`UPDATE bg_users SET credits=2 WHERE id=1`);
   mock(clearScan);
   const responses = await Promise.all([call('/api/ai/scan', { method: 'POST', body: scan(2001) }), call('/api/ai/scan', { method: 'POST', body: scan(2002) })]);
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 403]);
-  assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM bg_ai_actions WHERE user_id=1 AND status IN ('reserved','completed')")).rows[0].n, 25);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 0);
 });
-test('100 paid actions per Manila day are enforced; a new day does not reuse the old count', async () => {
-  await db.query(`DELETE FROM bg_ai_actions WHERE user_id=2`);
-  await db.query(`INSERT INTO bg_ai_actions(id,user_id,request_id,kind,status,usage_date,estimated_cost,completed_at)
-    SELECT id,2,id,'scan','completed',(NOW() AT TIME ZONE 'Asia/Manila')::date,0.015,NOW() FROM (SELECT '00000000-0000-4000-8000-'||LPAD((3000+n)::text,12,'0') AS id FROM generate_series(1,99) n) x`);
-  await db.query(`INSERT INTO bg_ai_actions(id,user_id,request_id,kind,status,usage_date,estimated_cost,completed_at) VALUES ('${uuid(3999)}',2,'${uuid(3999)}','scan','completed',(NOW() AT TIME ZONE 'Asia/Manila')::date-1,0.015,NOW())`);
+test('AI store scan succeeds even when spending the user’s final 2 credits', async () => {
+  await db.query(`UPDATE bg_users SET credits=2 WHERE id=1`);
   mock(clearScan);
-  assert.equal((await call('/api/ai/scan', { token: 'smart', method: 'POST', body: scan(4000) })).status, 200);
-  assert.equal((await call('/api/ai/scan', { token: 'smart', method: 'POST', body: scan(4001) })).status, 403);
+  const res = await call('/api/ai/scan', { method: 'POST', body: { ...scan(2003, 'store'), cashMarkup: 20, creditExtra: 5 } });
+  assert.equal(res.status, 200, JSON.stringify(res));
+  assert.equal(res.data.saved, true);
+  assert.equal((await call('/api/auth/me', { token: 'trial' })).data.user.credits, 0);
 });
-test('yearly SMART AI approval extends one year and creates exactly PHP350/PHP100 pass-up commissions', async () => {
-  await db.exec(`INSERT INTO bg_users(full_name,email,plan,smart_ai_until) VALUES ('Second','second@test.invalid','paid',NOW()+INTERVAL '1 year'),('Direct','direct@test.invalid','paid',NOW()+INTERVAL '1 year');
-    INSERT INTO bg_users(full_name,email,plan,smart_ai_trial_started_at,smart_ai_trial_expires_at) VALUES ('Buyer','buyer@test.invalid','free',NOW(),NOW()+INTERVAL '3 days');
+test('Credit pack approval grants credits and creates 15% Level 1 / 5% Level 2 affiliate commissions', async () => {
+  await db.exec(`INSERT INTO bg_users(full_name,email,plan,has_paid_topup) VALUES ('Second','second@test.invalid','paid',TRUE),('Direct','direct@test.invalid','paid',TRUE);
+    INSERT INTO bg_users(full_name,email,plan,credits) VALUES ('Buyer','buyer@test.invalid','free',25);
     UPDATE bg_users SET sponsor_id=(SELECT id FROM bg_users WHERE email='second@test.invalid') WHERE email='direct@test.invalid';
     UPDATE bg_users SET sponsor_id=(SELECT id FROM bg_users WHERE email='direct@test.invalid') WHERE email='buyer@test.invalid';
     INSERT INTO bg_sessions(token,user_id) SELECT 'buyer',id FROM bg_users WHERE email='buyer@test.invalid';`);
-  const buyerId = (await db.query(`SELECT id FROM bg_users WHERE email='buyer@test.invalid'`)).rows[0].id;
   const directId = (await db.query(`SELECT id FROM bg_users WHERE email='direct@test.invalid'`)).rows[0].id;
   const secondId = (await db.query(`SELECT id FROM bg_users WHERE email='second@test.invalid'`)).rows[0].id;
-  const request = await call('/api/subscription', { token: 'buyer', method: 'POST', body: { plan: 'smart_ai', reference: 'SMART-YEAR1', paidOn: '2026-12-23', amount: 1 } });
-  assert.equal(request.status, 201, JSON.stringify(request)); assert.equal(Number(request.data.payment.amount), 2990); assert.equal(request.data.payment.billing_period, 'year');
-  await db.query(`UPDATE bg_users SET smart_ai_until='2099-01-01T00:00:00Z' WHERE id=$1`, [buyerId]);
+  const request = await call('/api/subscription', { token: 'buyer', method: 'POST', body: { pack: 'negosyo', reference: 'NEGO-YEAR1', paidOn: '2026-12-23', amount: 1 } });
+  assert.equal(request.status, 201, JSON.stringify(request)); assert.equal(Number(request.data.payment.amount), 500); assert.equal(request.data.payment.billing_period, 'topup');
   const approved = await call('/api/admin/payments/' + request.data.payment.id, { token: 'admin', method: 'PATCH', body: { status: 'approved', verified: true } });
   assert.equal(approved.status, 200, JSON.stringify(approved));
   const me = (await call('/api/auth/me', { token: 'buyer' })).data.user;
-  assert.equal(me.plan, 'smart_ai'); assert.equal(new Date(me.smartAiUntil).toISOString(), '2100-01-01T00:00:00.000Z');
+  assert.equal(me.plan, 'credits'); assert.equal(me.credits, 1675);
   const commissions = (await db.query('SELECT beneficiary_id,level,amount::float8 AS amount FROM bg_affiliate_commissions WHERE payment_id=$1 ORDER BY level', [request.data.payment.id])).rows;
-  assert.deepEqual(commissions, [{ beneficiary_id: directId, level: 1, amount: 350 }, { beneficiary_id: secondId, level: 2, amount: 100 }]);
+  assert.deepEqual(commissions, [{ beneficiary_id: directId, level: 1, amount: 75 }, { beneficiary_id: secondId, level: 2, amount: 25 }]);
 });
 test('admin totals include approved revenue and completed AI actions at exactly PHP0.015 each', async () => {
   const [before] = (await db.query("SELECT COALESCE((SELECT SUM(amount) FROM bg_payments WHERE status='approved'),0)::float8 AS revenue,(SELECT COUNT(*)::int FROM bg_ai_actions WHERE status='completed') AS actions")).rows;
@@ -162,7 +160,8 @@ test('Gemini retries once after two seconds on rate limit, then uses the fallbac
   assert.equal(result.model, 'gemini-3.1-flash-lite'); assert.deepEqual(waits, [2000]);
   assert.match(urls[0], /gemini-3\.5-flash-lite/); assert.match(urls[1], /gemini-3\.5-flash-lite/); assert.match(urls[2], /gemini-3\.1-flash-lite/);
 });
-test('SMART AI voice parses shopping_settings confirmation preview and gates reseller to Premium/SMART AI', async () => {
+test('SMART AI voice parses shopping_settings confirmation preview including reseller markup for any credited user', async () => {
+  await db.query(`UPDATE bg_users SET credits=25 WHERE id=1`);
   await db.query(`DELETE FROM bg_ai_actions WHERE user_id IN (1, 2)`);
   mock({ action: 'shopping_settings', confidence: 0.96, message: 'Budget set', customer_name: '', amount: 0, items: [], budget: 3000, store_name: 'Gaisano Calinan', warning_buffer: 2500 });
   const res = await call('/api/ai/voice', { token: 'trial', method: 'POST', body: { ...voice(500, 'cart'), transcript: 'budget ko 3000 sa Gaisano Calinan warning 2500' } });
@@ -176,16 +175,10 @@ test('SMART AI voice parses shopping_settings confirmation preview and gates res
   assert.equal(replay.data.needsConfirmation, true);
 
   mock({ action: 'shopping_settings', confidence: 0.95, message: 'Reseller on', customer_name: '', amount: 0, items: [], reseller_enabled: true, cash_markup: 25, credit_extra: 5 });
-  const blocked = await call('/api/ai/voice', { token: 'trial', method: 'POST', body: { ...voice(501, 'cart'), transcript: 'i-on ang reseller mode 25 percent cash' } });
-  assert.equal(blocked.status, 200);
-  assert.equal(blocked.data.saved, false);
-  assert.equal(blocked.data.needsConfirmation, undefined);
-  assert.equal(blocked.data.upgrade, 'premium');
-
-  const allowed = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(502, 'cart'), transcript: 'i-on ang reseller mode 25 percent cash 5 percent utang' } });
-  assert.equal(allowed.status, 200);
-  assert.equal(allowed.data.needsConfirmation, true);
-  assert.deepEqual(allowed.data.settings, { resellerEnabled: true, cashMarkup: 25, creditExtra: 5 });
+  const unlocked = await call('/api/ai/voice', { token: 'trial', method: 'POST', body: { ...voice(501, 'cart'), transcript: 'i-on ang reseller mode 25 percent cash 5 percent utang' } });
+  assert.equal(unlocked.status, 200);
+  assert.equal(unlocked.data.needsConfirmation, true);
+  assert.deepEqual(unlocked.data.settings, { resellerEnabled: true, cashMarkup: 25, creditExtra: 5 });
 
   const wrongMode = await call('/api/ai/voice', { token: 'smart', method: 'POST', body: { ...voice(503, 'store'), transcript: 'budget ko 3000' } });
   assert.equal(wrongMode.data.saved, false);

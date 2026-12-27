@@ -35,6 +35,7 @@ BEGIN
   )$ddl$, user_id_type);
 END $setup$;
 CREATE UNIQUE INDEX IF NOT EXISTS bg_ai_request ON bg_ai_actions(user_id,request_id);
+ALTER TABLE bg_ai_actions ADD COLUMN IF NOT EXISTS credits_charged INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS bg_ai_trial_usage ON bg_ai_actions(user_id,status,created_at);
 CREATE INDEX IF NOT EXISTS bg_ai_daily_usage ON bg_ai_actions(user_id,usage_date,status);
 CREATE INDEX IF NOT EXISTS bg_ai_admin_usage ON bg_ai_actions(status,completed_at);

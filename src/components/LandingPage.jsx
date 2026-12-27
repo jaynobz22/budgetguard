@@ -34,8 +34,8 @@ export default function LandingPage({ onRegister, onLogin }) {
 
       {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} />
         <aside className="bg-landing-taste" aria-label="SMART AI Free Taste">
-          <strong>New: SMART AI Free Taste</strong>
-          <span>Every new account can try the hands-free AI Camera and natural Taglish, Bisaya and English voice for 3 days or 25 AI uses — no payment needed.</span>
+          <strong>New: 25 Free Credits · No Expiration</strong>
+          <span>Every new account gets 25 free credits to try AI Camera, natural Taglish/Bisaya/English AI Voice, Purchase History &amp; My Store — no expiration and no payment needed. Manual Cart is always 100% free!</span>
         </aside>
         <HelpFooter /></>}
 

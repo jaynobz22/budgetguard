@@ -22,7 +22,7 @@ before(async()=> {
  await db.exec(`ALTER TABLE bg_users ADD COLUMN IF NOT EXISTS is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE;`);
  await db.exec(fs.readFileSync('store/setup.sql','utf8'));
  await db.exec(fs.readFileSync('store/setup.sql','utf8'));
- await db.exec(`INSERT INTO bg_users(full_name,email,plan,premium_until,pro_until) VALUES ('Owner','owner@example.test','paid',NOW()+INTERVAL '200 days',NULL),('Owner Two','owner2@example.test','paid',NOW()+INTERVAL '200 days',NULL),('Pro','pro@example.test','paid',NULL,NOW()+INTERVAL '20 days'),('Free','free@example.test','free',NULL,NULL);
+ await db.exec(`INSERT INTO bg_users(full_name,email,plan,credits) VALUES ('Owner','owner@example.test','paid',50),('Owner Two','owner2@example.test','paid',50),('Credited','pro@example.test','paid',25),('Zero','free@example.test','free',0);
   INSERT INTO bg_sessions(token,user_id) VALUES ('owner-token',1),('owner2-token',2),('pro-token',3),('free-token',4);`);
  globalThis.__storeTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('store/rules.mjs')).href);
@@ -53,11 +53,12 @@ test('the owner can dictate a sale, an utang with the borrower name, or a paymen
  assert.equal(speech.parseStoreSpeech('benta tatlong itlog',items,people).lines[0].itemId,null);
  assert.equal(speech.parseStoreSpeech('benta 1 sardinas tapos utang ni jun 1 mantika',items,people).more,true);
 });
-test('My Store is for Premium only and needs sign-in',async()=>{
+test('My Store is unlocked for any user with credits and read-only at 0 credits; requires sign-in',async()=>{
  assert.equal((await call('/api/store',{token:'bad'})).status,401);
- assert.equal((await call('/api/store',{token:'free-token'})).status,403);
- assert.equal((await call('/api/store',{token:'pro-token'})).status,403);
- assert.equal((await call('/api/store/stock',{token:'pro-token',method:'POST',body:{id:uuid(1),items:[{name:'Sabon',qty:1,unitPrice:10}]}})).status,403);
+ assert.equal((await call('/api/store',{token:'free-token'})).status,200);
+ assert.equal((await call('/api/store/stock',{token:'free-token',method:'POST',body:{id:uuid(1),items:[{name:'Sabon',qty:1,unitPrice:10}]}})).status,403);
+ assert.equal((await call('/api/store',{token:'pro-token'})).status,200);
+ assert.equal((await call('/api/store/stock',{token:'pro-token',method:'POST',body:{id:uuid(1),items:[{name:'Sabon',qty:1,unitPrice:10}]}})).status,201);
  assert.equal((await call('/api/store')).status,200);
 });
 test('stock from a shopping trip gets its selling prices; buying again adds to the stock and a retry does not double it',async()=>{

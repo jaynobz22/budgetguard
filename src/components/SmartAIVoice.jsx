@@ -1,6 +1,6 @@
 import VoiceMode from './VoiceMode'
 import { SPEECH_PAUSE_MS, watchSpeechPause } from '../lib/voice-silence.mjs'
-import { SINGLE_COMMAND_MS } from '../lib/voice-session.mjs'
+import { MAX_VOICE_COMMAND_MS } from '../lib/voice-session.mjs'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { smartAiApi, blobBase64 } from '../lib/smartAi'
@@ -122,21 +122,21 @@ function ConfirmVoiceModal({ pending, busy, error, onConfirm, onCancel }) {
 export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgrade, onCartItems, onApplySettings, onStoreSaved, onUsage, onBeforeStart }) {
   const [voiceMode, setVoiceMode] = useState('single')
   const silence = useRef(null), pauseCleanup = useRef(null), stopping = useRef(false), finishRecognition = useRef(null)
-  const [listening, setListening] = useState(false), [busy, setBusy] = useState(false)
+  const [listening, setListening] = useState(false), [busy, setBusy] = useState(false), [elapsedSec, setElapsedSec] = useState(0)
   const [lang, setLang] = useState('fil-PH'), [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [upgrade, setUpgrade] = useState(false)
   const [pendingConfirm, setPendingConfirm] = useState(null), [confirmBusy, setConfirmBusy] = useState(false), [confirmError, setConfirmError] = useState('')
   const recorder = useRef(null), recognition = useRef(null), stream = useRef(null), chunks = useRef([]), audio = useRef(null)
   const [reply, say] = useBuddy()
-  const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null)
+  const requestId = useRef(''), words = useRef(''), wanted = useRef(false), timeout = useRef(null), tickTimer = useRef(null)
 
   const cleanup = () => {
-    clearTimeout(silence.current); clearTimeout(timeout.current); pauseCleanup.current?.(); pauseCleanup.current = null; stopping.current = false; finishRecognition.current?.(); finishRecognition.current = null; stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
+    clearTimeout(silence.current); clearTimeout(timeout.current); clearInterval(tickTimer.current); pauseCleanup.current?.(); pauseCleanup.current = null; stopping.current = false; finishRecognition.current?.(); finishRecognition.current = null; stream.current?.getTracks().forEach(track => track.stop()); stream.current = null
     recognition.current?.abort(); recognition.current = null;
     const current = recorder.current
     if (current) { current.onstop = null; current.ondataavailable = null; if (current.state !== 'inactive') current.stop() }
     recorder.current = null; audio.current = null
-    setListening(false); wanted.current = false
+    setListening(false); setElapsedSec(0); wanted.current = false
   }
   useEffect(() => {
     const hidden = () => { if (document.hidden && (wanted.current || stopping.current)) { cleanup(); setBusy(false); setError('AI voice stopped. No command was sent.') } }
@@ -224,7 +224,7 @@ export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgra
     if (!wanted.current || stopping.current) return
     stopping.current = true; wanted.current = false; setListening(false); setBusy(true)
     setNotice('Understanding your command…')
-    clearTimeout(timeout.current); clearTimeout(silence.current)
+    clearTimeout(timeout.current); clearTimeout(silence.current); clearInterval(tickTimer.current)
     pauseCleanup.current?.(); pauseCleanup.current = null
     const currentRecognition = recognition.current
     if (currentRecognition) {
@@ -291,12 +291,16 @@ export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgra
         try { current.start() } catch { current.abort() }
       }
       if (!recorder.current && !Recognition) throw new Error('This browser supports neither AI audio nor speech transcription.')
-      timeout.current = setTimeout(stop, voiceMode === 'single' ? SINGLE_COMMAND_MS : 60000)
+      const startedAt = Date.now()
+      setElapsedSec(0)
+      clearInterval(tickTimer.current)
+      tickTimer.current = setInterval(() => setElapsedSec(Math.min(15, Math.floor((Date.now() - startedAt) / 1000))), 250)
+      timeout.current = setTimeout(stop, MAX_VOICE_COMMAND_MS)
     } catch (e) { cleanup(); setBusy(false); setError(e.message || 'Microphone unavailable. Check permission and try again.') }
   }
 
   return <section className={`bg-ai-voice ${mode === 'store' ? 'is-store' : ''}`} aria-label={mode === 'store' ? 'SMART AI Store Voice' : 'SMART AI Voice'}>
-    <p className="bg-ai-kicker">PATTERN-FREE AI VOICE</p>
+    <p className="bg-ai-kicker">PATTERN-FREE AI VOICE · 1 CREDIT / COMMAND · 15S MAX</p>
     <div className="bg-store-langs" aria-label="AI voice language">
       {[['fil-PH', 'Taglish'], ['ceb-PH', 'Bisaya'], ['en-PH', 'English']].map(([code, label]) => <button key={code} type="button" disabled={listening || busy} aria-pressed={lang === code} onClick={() => setLang(code)}>{label}</button>)}
     </div>
@@ -307,14 +311,14 @@ export default function SmartAIVoice({ allowed, mode = 'cart', reseller, onUpgra
           ? <svg viewBox="0 0 24 24" width="60" height="60" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
           : <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" /></svg>}</span>
       </button>
-      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? (voiceMode === 'single' ? 'Listening… pause to analyze automatically' : 'Listening… tap to stop and send') : 'Tap AI Mic and speak naturally'}</p>
+      <p className="bg-mic-label" aria-live="polite">{busy ? 'Processing with SMART AI…' : listening ? (voiceMode === 'single' ? `Listening (${elapsedSec}s / 15s max)… pause to analyze` : `Listening (${elapsedSec}s / 15s max)… tap to stop & send`) : allowed ? 'Tap AI Mic and speak naturally (1 credit)' : 'Out of credits — tap to top up (Manual Cart is free)'}</p>
     </div>
     <VoiceMode mode={voiceMode} onChange={setVoiceMode} disabled={listening || busy} />
     <BuddyVoiceToggle />
     {transcript && <p className="bg-store-heard">“{transcript}”</p>}
     {notice && <p className="bg-ai-success" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
-    <details className="bg-voice-help"><summary>AI voice tips & privacy</summary>
-    <p className="text-xs text-soft">Say the item, quantity and price for Shopping (or say budget, store name, warning buffer, or reseller markup), or say a sale, customer, utang, new stock, or price/alert edit for My Store. Isang Utos automatically sends your command after about one second of silence. No second tap is needed, even when the phone has no live transcript if local audio detection is supported. Say the complete command before pausing. Tap Stop only if you want to send sooner; a 12-second limit is the fallback when a pause cannot be detected. Tuloy-tuloy allows up to 60 seconds and sends when you stop. Audio or its transcript is sent only after recording stops. Settings and stock/price edits open a Confirm pop-up before saving. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again. Maximum 60 seconds per command.</p></details>
+    <details className="bg-voice-help"><summary>AI voice tips &amp; privacy</summary>
+    <p className="text-xs text-soft">Say one or more items, quantities and prices in one breath (1 credit per command/batch, max 15 seconds per recording). Isang Utos automatically sends after ~1 second of silence; Tuloy-tuloy lets you speak multiple items in one batch up to 15 seconds. Settings and stock/price edits open a Confirm pop-up before saving. “Gets Ko Boss!” with a rising beep means it was saved; “Paki-ulit Boss” with two low beeps means nothing changed and you should say it again.</p></details>
     <ConfirmVoiceModal pending={pendingConfirm} busy={confirmBusy} error={confirmError} onConfirm={confirmPending} onCancel={cancelPending} />
     <BuddyReply reply={reply} />
     <SmartAIUpgradeModal open={upgrade} onClose={() => setUpgrade(false)} onUpgrade={onUpgrade} />

@@ -18,5 +18,7 @@ BEGIN
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )$ddl$, user_id_type);
 END $setup$;
+ALTER TABLE bg_purchases ADD COLUMN IF NOT EXISTS credits_charged INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bg_purchases ADD COLUMN IF NOT EXISTS ai_used_in_session BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS bg_purchases_user_date ON bg_purchases(user_id, purchased_on DESC);
 COMMIT;

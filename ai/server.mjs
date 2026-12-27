@@ -1,4 +1,4 @@
-import { canUse } from '../payments/rules.mjs';
+import { CREDIT_COSTS } from '../payments/rules.mjs';
 import { manilaDate, sellPrices, itemPatch, storeKey } from '../store/rules.mjs';
 import { matchItem } from '../store/speech.mjs';
 import { scanInput, voiceInput, cartInput, scanResult, voiceResult, stockLines, exactCustomer, ESTIMATED_AI_COST } from './rules.mjs';
@@ -7,7 +7,6 @@ import { callGemini } from './gemini.mjs';
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const publicItem = row => ({ id: row.id, name: row.name, qty: Number(row.qty), unitPrice: Number(row.unit_price ?? row.unitPrice), unit: row.unit,
   subtotal: Math.round(Number(row.qty) * Number(row.unit_price ?? row.unitPrice) * 100) / 100 });
-const allowed = (user, feature) => canUse(user.aiTrial ? 'smart_ai_trial' : user.plan, feature);
 
 async function insertCartItems(sql, userId, items) {
   const rows = items.map(item => ({ id: crypto.randomUUID(), name: item.name, qty: item.qty, unitPrice: item.unitPrice, unit: item.unit || 'pcs' }));
@@ -41,25 +40,26 @@ export async function handleCart(request, sql, user) {
   return json({ error: 'Not found' }, 404);
 }
 
-async function reserve(sql, user, input, kind, destination) {
+async function reserve(sql, user, input, kind, destination, cost) {
   const [existing] = await sql`SELECT status,result,created_at FROM bg_ai_actions WHERE user_id=${user.id} AND request_id=${input.requestId} LIMIT 1`;
   if (existing?.status === 'completed' && existing.result) return { replay: existing.result };
   if (existing?.status === 'reserved' && Date.parse(existing.created_at) > Date.now() - 120000) throw Object.assign(new Error('This AI request is already being processed.'), { status: 409 });
   if (existing) await sql`DELETE FROM bg_ai_actions WHERE user_id=${user.id} AND request_id=${input.requestId} AND status IN ('reserved','failed')`;
   const rows = await sql`
-    WITH locked AS MATERIALIZED (SELECT id,smart_ai_until,smart_ai_trial_expires_at FROM bg_users WHERE id=${user.id} FOR UPDATE),
-    usage AS (
-      SELECT l.id,
-        (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=l.id AND a.status IN ('reserved','completed')) AS trial_uses,
-        (SELECT COUNT(*)::int FROM bg_ai_actions a WHERE a.user_id=l.id AND a.usage_date=${manilaDate()}::date AND a.status IN ('reserved','completed')) AS daily_uses,
-        l.smart_ai_until,l.smart_ai_trial_expires_at FROM locked l
+    WITH locked AS MATERIALIZED (SELECT id,credits FROM bg_users WHERE id=${user.id} FOR UPDATE),
+    deducted AS (
+      UPDATE bg_users u SET credits = u.credits - ${cost}
+      FROM locked l
+      WHERE u.id = l.id AND l.credits >= ${cost}
+      RETURNING u.id, u.credits
     )
-    INSERT INTO bg_ai_actions(id,user_id,request_id,kind,destination,usage_date)
-    SELECT ${crypto.randomUUID()},id,${input.requestId},${kind},${destination},${manilaDate()}::date FROM usage u
-    WHERE (u.smart_ai_until>NOW() AND u.daily_uses<100)
-      OR (COALESCE(u.smart_ai_until<=NOW(),TRUE) AND u.smart_ai_trial_expires_at>NOW() AND u.trial_uses<25)
+    INSERT INTO bg_ai_actions(id,user_id,request_id,kind,destination,usage_date,credits_charged)
+    SELECT ${crypto.randomUUID()},d.id,${input.requestId},${kind},${destination},${manilaDate()}::date,${cost}
+    FROM deducted d
     ON CONFLICT DO NOTHING RETURNING id`;
-  if (!rows.length) throw Object.assign(new Error('Your SMART AI Free Taste or daily allowance has ended. Upgrade or wait for the next day.'), { status: 403 });
+  if (!rows.length) {
+    throw Object.assign(new Error(`Not enough credits (needs ${cost} ${cost === 1 ? 'credit' : 'credits'}). Top up credits to continue using AI Voice and Scan, or use Manual Add for free.`), { status: 403 });
+  }
   return { reserved: true };
 }
 
@@ -69,22 +69,28 @@ async function complete(sql, user, requestId, model, result) {
   return json(result);
 }
 async function fail(sql, user, requestId) {
-  await sql`UPDATE bg_ai_actions SET status='failed',completed_at=NOW() WHERE user_id=${user.id} AND request_id=${requestId} AND status='reserved'`;
+  await sql`
+    WITH refunded AS (
+      UPDATE bg_ai_actions SET status='failed',completed_at=NOW()
+      WHERE user_id=${user.id} AND request_id=${requestId} AND status='reserved'
+      RETURNING user_id, credits_charged
+    )
+    UPDATE bg_users u SET credits = u.credits + r.credits_charged
+    FROM refunded r
+    WHERE u.id = r.user_id AND r.credits_charged > 0`;
 }
 
 export async function handleAi(request, env, ctx, sql, user, token, internal) {
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
   const kind = request.url.includes('/api/ai/scan') ? 'scan' : 'voice';
-  const feature = kind === 'scan' ? 'ai_camera' : 'ai_voice';
-  if (!allowed(user, feature)) return json({ error: 'This feature needs an active SMART AI plan or Free Taste.', upgrade: 'smart_ai' }, 403);
+  const cost = kind === 'scan' ? CREDIT_COSTS.scan : CREDIT_COSTS.voice;
   let input;
   try { input = kind === 'scan' ? scanInput(await request.json()) : voiceInput(await request.json()); }
   catch (e) { return json({ error: e.message }, 400); }
   const destination = kind === 'scan' ? input.destination : input.mode;
-  if (destination === 'store' && !canUse(user.plan, 'store')) return json({ error: 'My Store AI needs SMART AI or an active Premium plan during your Free Taste.', upgrade: 'smart_ai' }, 403);
   let reservation;
-  try { reservation = await reserve(sql, user, input, kind, destination); }
-  catch (e) { return json({ error: e.message, upgrade: e.status === 403 ? 'smart_ai' : undefined }, e.status || 503); }
+  try { reservation = await reserve(sql, user, input, kind, destination, cost); }
+  catch (e) { return json({ error: e.message, upgrade: e.status === 403 ? 'credits' : undefined }, e.status || 503); }
   if (reservation.replay) return json({ ...reservation.replay, replay: true });
 
   let model;
@@ -109,10 +115,6 @@ export async function handleAi(request, env, ctx, sql, user, token, internal) {
     if (input.mode === 'cart') {
       if (parsed.action === 'shopping_settings') {
         const s = parsed.settings;
-        const usesReseller = s.resellerEnabled !== undefined || s.cashMarkup !== undefined || s.creditExtra !== undefined;
-        if (usesReseller && !canUse(user.plan, 'reseller')) {
-          return await complete(sql, user, input.requestId, model, { saved: false, kind, destination, upgrade: 'premium', message: 'Reseller Mode & markup settings need Premium or SMART AI. Nothing was changed.' });
-        }
         return await complete(sql, user, input.requestId, model, {
           saved: false, needsConfirmation: true, kind, destination, action: 'shopping_settings',
           requestId: input.requestId, settings: s, message: parsed.message || 'I-confirm ang pagbabago sa shopping settings.',

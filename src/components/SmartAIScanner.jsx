@@ -87,7 +87,7 @@ export default function SmartAIScanner({ allowed, canStore, reseller, onUpgrade,
   }
 
   return <section className="bg-ai-panel" aria-label="SMART AI Camera">
-    <div className="bg-ai-heading"><div><p className="bg-ai-kicker">SMART AI</p><h2>AI Camera Auto-Scanner</h2></div><span>512px</span></div>
+    <div className="bg-ai-heading"><div><p className="bg-ai-kicker">SMART AI · 2 CREDITS / SCAN</p><h2>AI Camera Auto-Scanner</h2></div><span>512px</span></div>
     <p>Hold the grocery item and its price tag steady. A clear result is saved automatically, with a beep and 4-second duplicate cooldown.</p>
     {canStore && <div className="bg-subtabs bg-subtabs-2" role="group" aria-label="AI scan destination">
       <button type="button" aria-pressed={destination === 'cart'} onClick={() => setDestination('cart')}>Grocery Cart</button>

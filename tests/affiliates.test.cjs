@@ -146,3 +146,17 @@ test('Owner earns tier 2 from a qualified direct referral’s buyer, but admin s
  const premium=await payment(buyer,'premium','OWNER-PREMIUM');assert.equal((await approve(premium)).status,200);assert.deepEqual(await credits(premium),[{beneficiary_id:direct,level:1,amount:250},{beneficiary_id:owner,level:2,amount:50}]);
  const pro=await payment(buyer,'pro','OWNER-PRO');assert.equal((await approve(pro)).status,200);assert.deepEqual(await credits(pro),[{beneficiary_id:direct,level:1,amount:10},{beneficiary_id:owner,level:2,amount:5}]);
 });
+
+test('Credit Pack top-ups pay 15% direct and 5% second level to paid sponsors, skipping free-only uplines',async()=>{
+ const second=await account('Second Paid','free'); await db.query(`UPDATE bg_users SET has_paid_topup=TRUE WHERE id=$1`,[second]);
+ const freeMid=await account('Free Only', 'free', second);
+ const direct=await account('Direct Paid','free',freeMid); await db.query(`UPDATE bg_users SET has_paid_topup=TRUE WHERE id=$1`,[direct]);
+ const buyer=await account('Credit Buyer','free',direct);
+ for(const [pack,amount,creditGrant,c1,c2] of [['starter',100,250,15,5],['sulit',250,750,37.5,12.5],['negosyo',500,1650,75,25],['pakyaw',1000,3500,150,50]]){
+  const [p]=(await db.query(`INSERT INTO bg_payments(id,user_id,reference,paid_on,amount,plan,billing_period,credits_granted) VALUES ($1,$2,$3,'2026-12-21',$4,$5,'topup',$6) RETURNING *`,[crypto.randomUUID(),buyer,'CRED-'+pack.toUpperCase(),amount,pack,creditGrant])).rows;
+  assert.equal((await approve(p)).status,200);
+  assert.deepEqual(await credits(p),[{beneficiary_id:direct,level:1,amount:c1},{beneficiary_id:second,level:2,amount:c2}]);
+ }
+ assert.equal(await earned(freeMid),0);
+});
+

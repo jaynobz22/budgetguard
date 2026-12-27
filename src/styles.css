@@ -216,6 +216,13 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-payment .bg-plan-head h3 { margin: 0; font-size: 18px; }
 .bg-payment .bg-plan-price { margin: 0; font-size: 22px; font-weight: 800; color: var(--bg-primary); white-space: nowrap; }
 .bg-plan-price span { font-size: 12px; font-weight: 500; color: var(--bg-muted); }
+.bg-plan-card.is-featured { border: 2px solid var(--bg-action); background: linear-gradient(180deg, #fff5f7, var(--bg-soft)); }
+.bg-pack-badge { display: inline-block; margin: 0 0 8px !important; padding: 3px 10px; border-radius: 99px; background: var(--bg-action); color: var(--bg-on-action); font-size: 11px !important; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.bg-pack-credits { margin: 6px 0 !important; font-size: 14px !important; color: var(--bg-ink); }
+.bg-pack-credits strong { color: var(--bg-primary); font-weight: 800; }
+.bg-pack-credits span { color: var(--bg-muted); font-size: 12px; }
+.bg-pack-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.bg-pack-pills span { padding: 3px 8px; border-radius: 99px; border: 1px solid var(--bg-line); background: var(--bg-surface); color: var(--bg-primary); font-size: 11px; font-weight: 700; }
 .bg-plan-card ul { list-style: disc; padding-left: 18px; margin: 10px 0; }
 .bg-payment .bg-plan-card ul li { margin: 4px 0; line-height: 1.5; }
 .bg-payment .bg-plan-current { margin: 8px 0 0; font-weight: 700; color: var(--bg-primary); }
