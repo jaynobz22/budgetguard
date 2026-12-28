@@ -33,6 +33,10 @@ function ctCompare(a, b) {
   return diff === 0;
 }
 
+function paypalBasicAuth(clientId, clientSecret) {
+  return `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+}
+
 async function readJson(request) {
   try {
     return await request.json();
@@ -223,7 +227,7 @@ const worker = {
       const amountPhp = pack.paypalPrice || pack.price + 20;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
-      const authHeader = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+      const authHeader = paypalBasicAuth(clientId, clientSecret);
 
       const tokenRes = await fetch(`${apiBase}/v1/oauth/token`, {
         method: 'POST',
@@ -235,7 +239,16 @@ const worker = {
       });
       const tokenData = await tokenRes.json().catch(() => ({}));
       if (!tokenRes.ok || !tokenData.access_token) {
-        return json({ error: 'Could not connect to PayPal. Please try manual QR payment.' }, 502);
+        const rejectedCredentials = tokenRes.status === 401 || tokenData.error === 'invalid_client';
+        const error = rejectedCredentials
+          ? `PayPal rejected the ${paypalEnv} API credentials. Confirm the Client ID and secret belong to the same PayPal app.`
+          : `Could not connect to PayPal (${paypalEnv} API, HTTP ${tokenRes.status}). Please try manual QR payment.`;
+        console.error('PayPal OAuth request failed', {
+          environment: paypalEnv,
+          status: tokenRes.status,
+          error: tokenData.error || 'missing_access_token',
+        });
+        return json({ error }, 502);
       }
 
       const orderRes = await fetch(`${apiBase}/v2/checkout/orders`, {
@@ -282,7 +295,7 @@ const worker = {
       const amountPhp = pack.paypalPrice || pack.price + 20;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
-      const authHeader = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+      const authHeader = paypalBasicAuth(clientId, clientSecret);
 
       const tokenRes = await fetch(`${apiBase}/v1/oauth/token`, {
         method: 'POST',
@@ -294,7 +307,16 @@ const worker = {
       });
       const tokenData = await tokenRes.json().catch(() => ({}));
       if (!tokenRes.ok || !tokenData.access_token) {
-        return json({ error: 'Could not connect to PayPal.' }, 502);
+        const rejectedCredentials = tokenRes.status === 401 || tokenData.error === 'invalid_client';
+        const error = rejectedCredentials
+          ? `PayPal rejected the ${paypalEnv} API credentials. Confirm the Client ID and secret belong to the same PayPal app.`
+          : `Could not connect to PayPal (${paypalEnv} API, HTTP ${tokenRes.status}).`;
+        console.error('PayPal OAuth request failed', {
+          environment: paypalEnv,
+          status: tokenRes.status,
+          error: tokenData.error || 'missing_access_token',
+        });
+        return json({ error }, 502);
       }
 
       const orderRes = await fetch(`${apiBase}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {

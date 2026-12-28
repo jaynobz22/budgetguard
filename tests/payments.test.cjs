@@ -65,10 +65,13 @@ test('PayPal checkout supports every credit pack with the PHP20 fee and matching
 test('PayPal order creation charges the selected pack price plus its processing fee',async()=>{
  const originalFetch=globalThis.fetch, orders=[];
  globalThis.fetch=async(url,options={})=>{
-  if(String(url).endsWith('/v1/oauth/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
+  if(String(url).endsWith('/v1/oauth/token')){
+   assert.equal(options.headers.Authorization,`Basic ${btoa('test-client:test-secret')}`);
+   return {ok:true,status:200,json:async()=>({access_token:'test-access-token'})};
+  }
   if(String(url).endsWith('/v2/checkout/orders')){
    orders.push(JSON.parse(options.body));
-   return new Response(JSON.stringify({id:`PAYPAL-${orders.length}`,status:'CREATED'}),{status:201});
+   return {ok:true,status:201,json:async()=>({id:`PAYPAL-${orders.length}`,status:'CREATED'})};
   }
   throw new Error(`Unexpected PayPal request: ${url}`);
  };
@@ -80,6 +83,18 @@ test('PayPal order creation charges the selected pack price plus its processing 
  } finally { globalThis.fetch=originalFetch; }
  assert.deepEqual(orders.map(order=>Number(order.purchase_units[0].amount.value)),[120,270,520,1020]);
  assert.deepEqual(orders.map(order=>order.purchase_units[0].custom_id),['1:starter','1:sulit','1:negosyo','1:pakyaw']);
+});
+test('PayPal credential failures identify live app mismatch without exposing secrets',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({error:'invalid_client'}),{status:401});
+ let result;
+ try {
+  result=await call('/api/paypal/create-order',{method:'POST',body:{pack:'starter'},environment:{...env,PAYPAL_CLIENT_ID:'test-client',PAYPAL_CLIENT_SECRET:'test-secret',PAYPAL_ENV:'live'}});
+ } finally { globalThis.fetch=originalFetch; }
+ assert.equal(result.status,502);
+ assert.match(result.data.error,/live API credentials/);
+ assert.match(result.data.error,/same PayPal app/);
+ assert.doesNotMatch(result.data.error,/test-secret/);
 });
 test('PayPal capture rejects an order for a different pack before capturing it',async()=>{
  const originalFetch=globalThis.fetch, requests=[];
