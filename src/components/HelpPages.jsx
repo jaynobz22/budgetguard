@@ -73,28 +73,31 @@ function Section({ title, children }) {
 }
 
 const faqs = [
-  ['How does the affiliate QR work?', 'Every registered account has Account > Affiliate, with a unique downloadable QR. Scanning opens new-account registration with your code. That browser remembers the last valid code for up to 30 days. An existing account cannot add or change its sponsor. Sharing is optional.'],
-  ['How much affiliate commission can I earn?', 'Qualified paid sponsors (accounts with at least one verified Credit Pack top-up or active legacy plan) earn 15% Level 1 (direct referral) and 5% Level 2 (indirect referral) on every approved Credit Pack purchase: Starter ₱100 (₱15 / ₱5), Sulit ₱250 (₱37.50 / ₱12.50), Negosyo ₱500 (₱75 / ₱25), and Pakyaw ₱1,000 (₱150 / ₱50). Unqualified free-only sponsors are skipped upward. Only two sponsors are paid per payment, and missed earnings are not held for later. There is no payment for registration alone or guaranteed income.'],
-  ['How do I request an affiliate payout?', 'Open Account > Affiliate. With at least ₱500 available, tap Request payout, enter the amount and recipient account name, and upload your transfer QR as PNG or JPG (under 300 KB). Pending amounts are reserved. The administrator sends money manually and confirms Paid with a reference; paid amounts leave your available balance but stay in history. Rejection releases the reservation. A referral QR is not a payout QR.'],
+  ['What is BudgetGuard and how can it help me?', 'BudgetGuard is a shopping and budget app for organizing your grocery list, estimating trip totals, and keeping purchase records. Manual item entry and barcode lookup are always free. AI Voice and Camera can help add items, and credits unlock Purchase History, Spending Analytics, and My Store features. Use totals as estimates and check actual prices at checkout.'],
+  ['How do I get started?', 'Create an account or log in, then open Cart to start a shopping list. New accounts receive 25 non-expiring free credits to try credit-based features. Manual Cart entry and barcode lookup stay free even when your credit balance is 0.'],
+  ['What are the four main tabs?', 'Cart manages your shopping list and budget and includes AI Voice, AI Camera, and My Store. Scan opens barcode scanning. Prices looks up saved branch prices. Account contains Buy Credits, purchase history, affiliate dashboard, settings, guide, FAQ, legal pages, and logout.'],
   ['How do Pay-As-You-Go Credits work?', 'Every new account starts with 25 Free Credits (SMART AI Free Taste) with no time expiration. All features—AI Voice, AI Camera Scan, Purchase History, Spending Analytics, My Store, and Reseller Selling Prices—unlock automatically while you have credits. Manual Cart entry and barcode lookup are always FREE (0 credits), even at 0 credits!'],
+  ['What Credit Packs can I buy?', 'All packs have No Expiration and Unlock All Pro & Store Features: Starter Pack ₱100 (250 credits), Sulit Shopper Pack ₱250 (750 credits: 625 base + 125 bonus), Negosyo / Store Pack ₱500 (1,650 credits: 1,250 base + 400 bonus, Most Popular), and Pakyaw / Pro Pack ₱1,000 (3,500 credits: 2,500 base + 1,000 bonus, Best Value).'],
+  ['How do I buy credits?', 'Open Account > Buy Credits, choose a pack, and use one of the payment methods shown for it. QR payments require the reference and date, then owner verification. PayPal/Card payments add credits automatically after successful checkout. Crypto is available for ₱500 and ₱1,000 packs; after on-chain verification, the request waits for owner approval.'],
   ['How many credits does each action cost?', 'Manual Item Entry & Barcode Lookup: 0 credits (Always FREE). AI Voice Command (Isang Utos or each processed 15-second batch in Tuloy-tuloy): 1 credit. AI Receipt / Price Tag Scan: 2 credits. Save Purchase History: 1 credit when no AI was used in that session, or 0 credits if you already used AI Voice/Scan in that session.'],
   ['What happens when my credits reach 0?', 'Manual Cart entry and barcode lookup keep working 100% free! Your previously saved Purchase History and My Store records remain viewable in read-only mode. New AI Voice, AI Scan, and saving new History/Store records pause until you top up any Credit Pack.'],
-  ['What Credit Packs can I buy?', 'All packs have No Expiration and Unlock All Pro & Store Features: Starter Pack ₱100 (250 credits), Sulit Shopper Pack ₱250 (750 credits: 625 base + 125 bonus), Negosyo / Store Pack ₱500 (1,650 credits: 1,250 base + 400 bonus, Most Popular), and Pakyaw / Pro Pack ₱1,000 (3,500 credits: 2,500 base + 1,000 bonus, Best Value).'],
-  ['How do I buy credits?', 'Open Account > Buy Credits and choose a Credit Pack. A pop-up shows the GoTyme payment QR. Scan it with GCash, Maya or your bank app, or tap Download QR and upload the saved image. Send the exact amount, then type the payment reference number and date in the pop-up and submit. Credits are added after the owner verifies your bank transfer.'],
+  ['Can I keep a record of what I spent each month or year?', 'Yes! After paying at the store, tap Save Purchase in Cart (1 credit if manual, 0 credits if you used AI in that session). Open Account > History to view monthly/yearly totals, open trips, or Download CSV for Excel. Past records stay viewable even at 0 credits.'],
+  ['How do I add, remove, or correct a shopping item?', 'In Cart use +1, -1, ×10 or Delete. Clear Cart removes the current list after confirmation. Manual item entry and barcode lookup are free.'],
+  ['How do AI Camera and AI voice save records?', 'AI Camera reads one item and shelf price tag steady in the frame (2 credits per scan). For AI Voice (1 credit per command/batch, max 15 seconds per recording), tap AI Mic, speak naturally in Taglish, Bisaya or English, then pause ~1 second in Isang Utos or tap Stop in Tuloy-tuloy.'],
+  ['How does BudgetGuard answer my voice command?', 'After each command a pop-up appears at the top of the screen and the phone beeps. “Gets Ko Boss!” means it was saved; “Paki-ulit Boss” means say it again. The spoken answer uses your browser’s native Web Speech API (window.speechSynthesis) with an available Filipino voice on your speaker.'],
   ['Can I estimate selling prices for a sari-sari store?', 'Yes! Reseller Mode unlocks automatically whenever you have available credits. In Cart turn on Sari-Sari / Reseller Mode. Edit Cash markup and Extra for credit; defaults are 20% and 5%, both based on original capital (₱100 capital gives ₱120 cash or ₱125 credit).'],
   ['How does My Store work for a sari-sari store?', 'My Store is in Cart, beside Shopping, and unlocks automatically whenever you have credits (and stays viewable read-only at 0 credits). After buying stocks, tap “Add this cart to My Store stock” before Save Purchase, or add items in Stock. When someone buys, open Voice and say “Benta dalawang sardinas”, “Utang ni Aling Nena isang mantika”, or “Bayad ni Aling Nena 50”, or tap items in Sell. My Store needs internet and does not queue offline sales.'],
   ['Who can see my store sales and the names of people with utang?', 'Only your signed-in account. Stock, sales, utang and customer names are stored with your account. Enter only a name or nickname; do not enter addresses, phone numbers or ID numbers.'],
   ['Are sales and profit the same as cash received?', 'No. Sales today includes cash sales and utang sales. Gross profit subtracts recorded item capital only; unpaid utang is not cash received.'],
-  ['Can I keep a record of what I spent each month or year?', 'Yes! After paying at the store, tap Save Purchase in Cart (1 credit if manual, 0 credits if you used AI in that session). Open Account > History to view monthly/yearly totals, open trips, or Download CSV for Excel. Past records stay viewable even at 0 credits.'],
-  ['How does BudgetGuard answer my voice command?', 'After each command a pop-up appears at the top of the screen and the phone beeps. “Gets Ko Boss!” means it was saved; “Paki-ulit Boss” means say it again. The spoken answer uses your browser’s native Web Speech API (window.speechSynthesis) with an available Filipino voice on your speaker.'],
-  ['How do AI Camera and AI voice save records?', 'AI Camera reads one item and shelf price tag steady in the frame (2 credits per scan). For AI Voice (1 credit per command/batch, max 15 seconds per recording), tap AI Mic, speak naturally in Taglish, Bisaya or English, then pause ~1 second in Isang Utos or tap Stop in Tuloy-tuloy.'],
-  ['How do I remove or correct an item?', 'In Cart use +1, -1, ×10 or Delete. Clear Cart removes the current list after confirmation.'],
+  ['How does the affiliate QR work?', 'Every registered account has Account > Affiliate, with a unique downloadable QR. Scanning opens new-account registration with your code. That browser remembers the last valid code for up to 30 days. An existing account cannot add or change its sponsor. Sharing is optional.'],
+  ['How much affiliate commission can I earn?', 'Qualified paid sponsors (accounts with at least one verified Credit Pack top-up or active legacy plan) earn 15% Level 1 (direct referral) and 5% Level 2 (indirect referral) on every approved Credit Pack purchase: Starter ₱100 (₱15 / ₱5), Sulit ₱250 (₱37.50 / ₱12.50), Negosyo ₱500 (₱75 / ₱25), and Pakyaw ₱1,000 (₱150 / ₱50). Unqualified free-only sponsors are skipped upward. Only two sponsors are paid per payment, and missed earnings are not held for later. There is no payment for registration alone or guaranteed income.'],
+  ['How do I request an affiliate payout?', 'Open Account > Affiliate. With at least ₱500 available, tap Request payout, enter the amount and recipient account name, and upload your transfer QR as PNG or JPG (under 300 KB). Pending amounts are reserved. The administrator sends money manually and confirms Paid with a reference; paid amounts leave your available balance but stay in history. Rejection releases the reservation. A referral QR is not a payout QR.'],
 ]
 
 export function FAQ() {
   return (
     <>
-      <p className="bg-help-intro">Plans, prices and answers before your next shopping trip.</p>
+      <p className="bg-help-intro">Learn what BudgetGuard does, how to use it, and find answers to common questions.</p>
       <OfflineHelp />
       <div className="bg-faq-list">
         {faqs.map(([q, a]) => (
@@ -109,21 +112,31 @@ export function FAQ() {
 }
 
 const steps = [
-  ['Share your affiliate QR (optional)', 'Every account has Account > Affiliate. Show or download your personal referral QR so a new user can scan it and register. The code is remembered on that browser for 30 days, or until replaced by another QR before registration. Top up at least once (starting at ₱100) to qualify for 15% Level 1 and 5% Level 2 referral commissions on approved Credit Pack purchases. Unqualified free-only sponsors are skipped upward, with two paid slots only.'],
-  ['Request and track an affiliate payout', 'With at least ₱500 available in Affiliate, request an amount and upload your bank/payment transfer QR (PNG or JPG under 300 KB), with its correct account name. Your request appears in Admin Payments > Affiliates & Payouts. The administrator opens and scans or downloads the QR, sends money manually, and marks Paid after verifying the transfer.'],
-  ['Create an account or log in', 'From the homepage choose Create Account or Login. Register with your name, email and password. All new accounts start with 25 Free Credits (no time expiration, no payment needed), unlocking AI Voice, AI Camera, Purchase History, Spending Analytics, My Store, and Reseller Mode. Top up anytime in Account > Buy Credits starting at ₱100 (250 credits).'],
+  ['Create an account or log in', 'From the homepage choose Create Account or Login. Register with your name, email and password. All new accounts start with 25 Free Credits (no time expiration, no payment needed), unlocking AI Voice, AI Camera, Purchase History, Spending Analytics, My Store, and Reseller Mode.'],
   ['Meet the four tabs', 'Cart manages your shopping list and budget, and holds the AI Mic, the AI Camera Auto-Scanner and My Store. Scan opens barcode scanning. Prices looks up saved branch prices. Account contains Buy Credits, purchase history, affiliate dashboard, settings, guide, FAQ, legal pages and logout.'],
   ['Add items manually for free (0 credits)', 'In Cart > Shopping, choose Manual (or Scan Barcode). Enter the item name, quantity, unit label and Unit price (₱), then Add to Cart. Manual item entry is always 100% free, even when your credit balance is 0!'],
-  ['Scan hands-free with the AI Camera (2 credits)', 'In Cart > Shopping > Scan open AI Camera Auto-Scanner and hold one item and its shelf price tag steady in the same frame. When clear, it adds the item automatically with a beep and 4-second duplicate cooldown.'],
+  ['Scan items with barcode or AI Camera', 'Use Scan Barcode for free barcode lookup. For AI Camera Auto-Scanner, open Cart > Shopping > Scan and hold one item and its shelf price tag steady in the same frame. When clear, it adds the item automatically with a beep and 4-second duplicate cooldown; each AI scan costs 2 credits.'],
   ['Speak naturally with AI Voice (1 credit, 15s max)', 'In Cart > Shopping > Voice (or My Store > Voice), tap AI Mic and speak naturally in Taglish, Bisaya or English — e.g. “dalawang sardinas tig bente singko tapos isang kilong asukal otsenta”. Isang Utos sends after ~1s pause; Tuloy-tuloy lets you speak a multi-item batch up to 15 seconds. One request costs 1 credit regardless of how many items are in that spoken batch.'],
-  ['Use Reseller Mode & My Store', 'While you have credits, Sari-Sari / Reseller Mode and My Store unlock automatically. Track store stock, cash & utang sales, customer balances, and daily/monthly gross profit. If your credits reach 0, past records remain viewable in read-only mode.'],
   ['Save Purchase History', 'After paying at the store, tap Save Purchase in Cart to record the trip in Account > History (0 credits if you already used AI in this session, or 1 credit if manual-only). Past trips stay viewable and CSV-exportable even at 0 credits.'],
+  ['Use Reseller Mode & My Store', 'While you have credits, Sari-Sari / Reseller Mode and My Store unlock automatically. Track store stock, cash & utang sales, customer balances, and daily/monthly gross profit. If your credits reach 0, past records remain viewable in read-only mode.'],
+  ['Buy credits when you need more', 'New accounts can try features with 25 free credits. To top up, open Account > Buy Credits and choose a pack. Use a payment option shown for that pack; QR payments need owner verification, PayPal/Card adds credits after successful checkout, and crypto is available on ₱500 and ₱1,000 packs with owner approval after verification. Credits do not expire.'],
+  ['Request and track an affiliate payout', 'With at least ₱500 available in Affiliate, request an amount and upload your bank/payment transfer QR (PNG or JPG under 300 KB), with its correct account name. Your request appears in Admin Payments > Affiliates & Payouts. The administrator opens and scans or downloads the QR, sends money manually, and marks Paid after verifying the transfer.'],
+  ['Share your affiliate QR (optional)', 'Every account has Account > Affiliate. Show or download your personal referral QR so a new user can scan it and register. The code is remembered on that browser for 30 days, or until replaced by another QR before registration. Top up at least once (starting at ₱100) to qualify for 15% Level 1 and 5% Level 2 referral commissions on approved Credit Pack purchases. Unqualified free-only sponsors are skipped upward, with two paid slots only.'],
 ]
 
 export function Guide() {
   return (
     <>
-      <p className="bg-help-intro">Shop with a budget, record purchases, and manage your store’s sales, stock and utang — with Pay-As-You-Go Credits that never expire and free Manual Cart entry forever.</p>
+      <p className="bg-help-intro">Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.</p>
+      <Section title="What is BudgetGuard?">
+        <p>BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.</p>
+        <p>Manual item entry and barcode lookup are always free. AI Voice and AI Camera help add items faster, while available credits unlock purchase history, spending insights, reseller pricing, and My Store. Credits do not expire. These tools help keep plans and records organized; always check shelf prices and the final amount at checkout.</p>
+      </Section>
+      <OfflineHelp />
+      <Section title="Before checkout">
+        <p>Use PHP for consistent displays. Currency preferences do not convert prices. Shopping totals use shelf prices × quantity; BudgetGuard does not add VAT or classify item taxes. Keep your receipt and check promotions, fees and weighed goods at the cashier.</p>
+      </Section>
+      <p className="bg-help-intro">How to use BudgetGuard</p>
       <ol className="bg-guide-steps">
         {steps.map(([title, body], i) => (
           <li key={title}>
@@ -135,10 +148,6 @@ export function Guide() {
           </li>
         ))}
       </ol>
-      <OfflineHelp />
-      <Section title="Important before checkout">
-        <p>Use PHP for consistent displays. Currency preferences do not convert prices. Shopping totals use shelf prices × quantity; BudgetGuard does not add VAT or classify item taxes. Keep your receipt and check promotions, fees and weighed goods at the cashier.</p>
-      </Section>
     </>
   )
 }
