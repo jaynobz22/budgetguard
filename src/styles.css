@@ -232,6 +232,13 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-pay-close { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; font-size: 26px; line-height: 1; color: var(--bg-ink); background: var(--bg-soft); border: 1px solid var(--bg-line); }
 .bg-pay-dialog .bg-payment-qr { display: block; margin: 12px auto 8px; width: min(100%, 260px); }
 .bg-payment a.bg-qr-download { display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--bg-on-action); }
+.bg-pay-dialog .bg-pay-methods { gap: 8px; margin: 14px 0 18px; }
+.bg-pay-dialog .bg-pay-methods button { min-width: 0; min-height: 54px; padding: 8px 4px; flex-direction: column; gap: 3px; line-height: 1.2; white-space: normal; }
+.bg-pay-dialog .bg-pay-methods button span { font-size: 10px; font-weight: 500; line-height: 1.2; }
+.bg-pay-dialog a.bg-qr-download { width: min(100%, 260px); margin: 8px auto 16px; }
+.bg-pay-dialog .bg-pay-steps { margin: 14px 0; }
+.bg-pay-dialog form .bg-primary-button { margin-top: 12px; }
+.bg-paypal-checkout { max-width: 320px; min-height: 150px; margin: 18px auto 12px; }
 .reseller-switch.reseller-locked { padding: 0 14px; background: var(--bg-action); color: var(--bg-on-action); border-color: var(--bg-action); }
 @media (min-width: 640px) { .bg-pay-backdrop { align-items: center; } .bg-pay-dialog { border-radius: 20px; } }
 

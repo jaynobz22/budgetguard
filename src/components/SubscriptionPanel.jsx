@@ -134,12 +134,12 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
         <button type="button" className="bg-pay-close" onClick={onClose} aria-label="Close payment">×</button>
         <h2 id="bg-pay-title">Buy {pack.label}</h2>
         {isStarter && (
-          <div className="bg-subtabs bg-subtabs-2 mb-4" role="tablist" aria-label="Payment options">
+          <div className="bg-subtabs bg-subtabs-2 bg-pay-methods" role="tablist" aria-label="Payment options">
             <button type="button" role="tab" aria-selected={tab === 'qr'} onClick={() => setTab('qr')}>
-              Option A: QR — ₱100 (Standard)
+              QR Payment <span>₱100 · Manual</span>
             </button>
             <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
-              Option B: PayPal / Card — ₱120 (Instant)
+              PayPal / Card <span>₱120 · Instant</span>
             </button>
           </div>
         )}
@@ -150,10 +150,7 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
             <p className="text-soft mb-4">Pay securely with PayPal balance, Visa, Mastercard, or local GCash/Maya debit &amp; credit cards. Credits will be added instantly upon payment success.</p>
             {ppLoading && <p className="text-soft">Loading PayPal Secure Checkout…</p>}
             {ppError && <p role="alert" className="mb-3">{ppError}</p>}
-            <div id="paypal-button-container" className="my-4 min-h-[150px]" />
-            <button type="button" className="bg-secondary-button mt-2" onClick={() => setTab('qr')}>
-              ← Back to Manual QR (₱100 / No Fee)
-            </button>
+            <div id="paypal-button-container" className="bg-paypal-checkout" />
           </>
         ) : (
           <>
