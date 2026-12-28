@@ -11,8 +11,8 @@ async function api(path, {key, ...options} = {}) {
   return data
 }
 function date(value) { return value ? new Date(value).toLocaleString('en-PH', {timeZone:'Asia/Manila', dateStyle:'medium', timeStyle:'short'}) : '—' }
-const PESO = n => `₱${Number(n).toLocaleString('en-PH')}`
-const MONEY = n => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const PESO = n => `₱${Number(n || 0).toLocaleString('en-PH')}`
+const MONEY = n => `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10)
 const PACK_LIST = Object.values(CREDIT_PACKS)
 const LEGACY_LABELS = { pro: 'Pro (Legacy)', premium: 'Premium (Legacy)', smart_ai: 'SMART AI (Legacy)' }
