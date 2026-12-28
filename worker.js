@@ -229,7 +229,7 @@ const worker = {
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = paypalBasicAuth(clientId, clientSecret);
 
-      const tokenRes = await fetch(`${apiBase}/v1/oauth/token`, {
+      const tokenRes = await fetch(`${apiBase}/v1/oauth2/token`, {
         method: 'POST',
         headers: {
           Authorization: authHeader,
@@ -297,7 +297,7 @@ const worker = {
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = paypalBasicAuth(clientId, clientSecret);
 
-      const tokenRes = await fetch(`${apiBase}/v1/oauth/token`, {
+      const tokenRes = await fetch(`${apiBase}/v1/oauth2/token`, {
         method: 'POST',
         headers: {
           Authorization: authHeader,

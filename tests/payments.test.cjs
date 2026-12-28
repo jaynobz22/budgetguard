@@ -65,7 +65,7 @@ test('PayPal checkout supports every credit pack with the PHP20 fee and matching
 test('PayPal order creation charges the selected pack price plus its processing fee',async()=>{
  const originalFetch=globalThis.fetch, orders=[];
  globalThis.fetch=async(url,options={})=>{
-  if(String(url).endsWith('/v1/oauth/token')){
+  if(String(url).endsWith('/v1/oauth2/token')){
    assert.equal(options.headers.Authorization,`Basic ${btoa('test-client:test-secret')}`);
    return {ok:true,status:200,json:async()=>({access_token:'test-access-token'})};
   }
@@ -100,7 +100,7 @@ test('PayPal capture rejects an order for a different pack before capturing it',
  const originalFetch=globalThis.fetch, requests=[];
  globalThis.fetch=async(url)=>{
   const target=String(url);
-  if(target.endsWith('/v1/oauth/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
+  if(target.endsWith('/v1/oauth2/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
   if(target.endsWith('/v2/checkout/orders/ORDER-STARTER')){
    requests.push('verify-order');
    return new Response(JSON.stringify({purchase_units:[{custom_id:'1:starter',amount:{currency_code:'PHP',value:'120.00'}}]}),{status:200});
