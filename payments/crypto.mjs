@@ -28,7 +28,7 @@ export function normalizeCryptoHash(network, value) {
 export function cryptoQuoteAmount(packPricePhp, phpPerUsdt) {
   if (!Number.isFinite(packPricePhp) || packPricePhp < 500 ||
       !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0) {
-    throw new Error('A valid eligible pack price and live USDT/PHP rate are required.');
+    throw new Error('A valid eligible pack price and latest USD/PHP rate are required.');
   }
   return Math.ceil(((packPricePhp / phpPerUsdt) + 1) * 100 - 1e-8) / 100;
 }

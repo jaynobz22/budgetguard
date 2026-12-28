@@ -232,12 +232,12 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
               <button type="button" role="tab" aria-selected={cryptoNetwork === 'trc20'} onClick={() => { setCryptoNetwork('trc20'); setCryptoHash(''); setCopiedAddress(false) }}>TRC20</button>
               <button type="button" role="tab" aria-selected={cryptoNetwork === 'solana'} onClick={() => { setCryptoNetwork('solana'); setCryptoHash(''); setCopiedAddress(false) }}>Solana</button>
             </div>
-            {cryptoLoading && <p className="text-soft">Getting live USDT/PHP rate…</p>}
+            {cryptoLoading && <p className="text-soft">Getting latest USD/PHP rate…</p>}
             {cryptoQuote && (
               <>
                 <p className="bg-crypto-amount">{Number(cryptoQuote.amountUsdt).toFixed(2)} USDT</p>
-                <p className="text-soft">Live rate: 1 USDT ≈ {MONEY(cryptoQuote.phpPerUsdt)} (updated {new Date(cryptoQuote.rateUpdatedAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}) · Quote expires {new Date(cryptoQuote.expiresAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}.</p>
-                <p className="text-soft">Amount includes a 1 USDT buffer toward network fees. The sending wallet may still charge its fee separately. The confirmed amount received must be worth at least {PESO(cryptoQuote.minimumReceivedPhp)} at the locked rate. After on-chain verification, the request waits for owner approval before credits are added.</p>
+                <p className="text-soft">Latest USD/PHP rate: $1 ≈ {MONEY(cryptoQuote.phpPerUsdt)} (updated {new Date(cryptoQuote.rateUpdatedAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}) · Quote expires {new Date(cryptoQuote.expiresAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}.</p>
+                <p className="text-soft">The quote treats 1 USDT as approximately $1 and includes a 1 USDT buffer toward network fees. The sending wallet may still charge its fee separately. The confirmed amount received must be worth at least {PESO(cryptoQuote.minimumReceivedPhp)} at the locked rate. After on-chain verification, the request waits for owner approval before credits are added.</p>
                 <img src={cryptoQuote.qr} width="220" height="220" alt={`${CRYPTO_NETWORKS[cryptoNetwork].label} RedotPay deposit QR`} className="bg-payment-qr bg-crypto-qr" />
                 <label className="bg-field">RedotPay receive address · {cryptoNetwork === 'trc20' ? 'TRC20 network' : 'Solana network'}
                   <input value={cryptoQuote.address} readOnly onFocus={event => event.target.select()} />
@@ -258,7 +258,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
               </>
             )}
             {cryptoError && <p role="alert" className="bg-crypto-error">{cryptoError}</p>}
-            {!cryptoLoading && <button type="button" className="bg-secondary-button" onClick={() => setCryptoRefresh(value => value + 1)}>Refresh live quote</button>}
+            {!cryptoLoading && <button type="button" className="bg-secondary-button" onClick={() => setCryptoRefresh(value => value + 1)}>Refresh USD/PHP quote</button>}
             <details className="bg-crypto-referral">
               <summary>Wala pang crypto wallet? RedotPay account suggestion</summary>
               <img src="/redotpay-referral-qr.png" width="132" height="132" alt="RedotPay referral QR code" />

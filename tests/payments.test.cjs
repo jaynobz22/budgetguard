@@ -121,11 +121,14 @@ test('crypto helpers quote the PHP pack amount and accept only confirmed USDT tr
  assert.equal(cryptoRules.receivedAmountCoversPack(8_500_000n,60,500),true);
  assert.equal(cryptoRules.receivedAmountCoversPack(8_000_000n,60,500),false);
 });
-test('crypto quote restricts packs and records a live 15-minute USDT quote',async()=>{
+test('crypto quote restricts packs and records a latest USD/PHP 15-minute quote',async()=>{
  const originalFetch=globalThis.fetch;
  globalThis.fetch=async url=>{
-  assert.match(String(url),/api\.coingecko\.com/);
-  return new Response(JSON.stringify({tether:{php:60,last_updated_at:Math.floor(Date.now()/1000)}}),{status:200});
+  assert.equal(String(url),'https://open.er-api.com/v6/latest/USD');
+  return new Response(JSON.stringify({
+   result:'success',base_code:'USD',rates:{PHP:60},
+   time_last_update_unix:Math.floor(Date.now()/1000),
+  }),{status:200});
  };
  try {
   const starter=await call('/api/crypto/quote',{method:'POST',body:{pack:'starter',network:'trc20'}});
@@ -139,13 +142,28 @@ test('crypto quote restricts packs and records a live 15-minute USDT quote',asyn
   assert.deepEqual(rows.rows[0],{pack:'negosyo',network:'trc20',amount_usdt:'9.34',php_per_usdt:'60.00000000'});
  } finally { globalThis.fetch=originalFetch; }
 });
+test('crypto quote refuses a stale USD/PHP rate',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({
+  result:'success',base_code:'USD',rates:{PHP:60},
+  time_last_update_unix:Math.floor(Date.now()/1000)-37*60*60,
+ }),{status:200});
+ try {
+  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  assert.equal(quote.status,502);
+  assert.match(quote.data.error,/latest USD\/PHP rate is unavailable/);
+ } finally { globalThis.fetch=originalFetch; }
+});
 test('crypto transaction verification queues a payment for approval once and rejects a short payment',async()=>{
  const originalFetch=globalThis.fetch;
  let transferValue='10000000';
  globalThis.fetch=async url=>{
   const target=String(url);
-  if(target.includes('api.coingecko.com')) {
-   return new Response(JSON.stringify({tether:{php:60,last_updated_at:Math.floor(Date.now()/1000)}}),{status:200});
+  if(target==='https://open.er-api.com/v6/latest/USD') {
+   return new Response(JSON.stringify({
+    result:'success',base_code:'USD',rates:{PHP:60},
+    time_last_update_unix:Math.floor(Date.now()/1000),
+   }),{status:200});
   }
   if(target.includes('api.trongrid.io')) {
    const transactionId=target.split('/transactions/')[1].split('/')[0];
@@ -199,8 +217,11 @@ test('crypto verification validates Solana mint, recipient and finalized transac
  const originalFetch=globalThis.fetch;
  let owner=cryptoRules.CRYPTO_NETWORKS.solana.address, mint='not-usdt';
  globalThis.fetch=async (url,options={})=>{
-  if(String(url).includes('api.coingecko.com')) {
-   return new Response(JSON.stringify({tether:{php:60,last_updated_at:Math.floor(Date.now()/1000)}}),{status:200});
+  if(String(url)==='https://open.er-api.com/v6/latest/USD') {
+   return new Response(JSON.stringify({
+    result:'success',base_code:'USD',rates:{PHP:60},
+    time_last_update_unix:Math.floor(Date.now()/1000),
+   }),{status:200});
   }
   if(String(url)==='https://api.mainnet-beta.solana.com') {
    const request=JSON.parse(options.body || '{}');

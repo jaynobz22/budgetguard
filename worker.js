@@ -379,18 +379,20 @@ const worker = {
       if (!['negosyo', 'pakyaw'].includes(packId)) return json({ error: 'Crypto is available for the ₱500 and ₱1,000 packs only.' }, 400);
       if (!Object.hasOwn(CRYPTO_NETWORKS, network)) return json({ error: 'Choose USDT TRC20 or USDT Solana.' }, 400);
 
-      const rateRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=php&include_last_updated_at=true', {
+      const rateRes = await fetch('https://open.er-api.com/v6/latest/USD', {
         headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
       });
       const rateData = await rateRes.json().catch(() => ({}));
-      const phpPerUsdt = Number(rateData?.tether?.php);
-      const rateUpdatedAt = Number(rateData?.tether?.last_updated_at);
+      const phpPerUsdt = Number(rateData?.rates?.PHP);
+      const rateUpdatedAt = Number(rateData?.time_last_update_unix);
+      const rateUpdatedAtMs = rateUpdatedAt * 1000;
       const now = Date.now();
-      if (!rateRes.ok || !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 ||
-          !Number.isFinite(rateUpdatedAt) || now - rateUpdatedAt * 1000 > 10 * 60 * 1000 ||
-          rateUpdatedAt * 1000 > now + 60 * 1000) {
-        console.error('Live USDT/PHP rate unavailable', { status: rateRes.status });
-        return json({ error: 'The live USDT/PHP rate is unavailable right now. Please try again shortly.' }, 502);
+      if (!rateRes.ok || rateData?.result !== 'success' || rateData?.base_code !== 'USD' ||
+          !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 ||
+          !Number.isFinite(rateUpdatedAt) || now - rateUpdatedAtMs > 36 * 60 * 60 * 1000 ||
+          rateUpdatedAtMs > now + 60 * 1000) {
+        console.error('Latest USD/PHP rate unavailable', { status: rateRes.status });
+        return json({ error: 'The latest USD/PHP rate is unavailable right now. Please try again shortly.' }, 502);
       }
 
       const pack = CREDIT_PACKS[packId];
@@ -403,7 +405,7 @@ const worker = {
           (id, user_id, pack, network, amount_usdt, php_per_usdt, rate_updated_at, expires_at)
         VALUES
           (${quoteId}, ${user.id}, ${packId}, ${network}, ${amountUsdt}, ${phpPerUsdt},
-           ${new Date(rateUpdatedAt * 1000).toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz)
+           ${new Date(rateUpdatedAtMs).toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz)
         RETURNING id
       `;
       if (!quote) return json({ error: 'Could not create a crypto quote. Please try again.' }, 503);
@@ -417,7 +419,7 @@ const worker = {
         phpPerUsdt,
         packPricePhp: pack.price,
         minimumReceivedPhp: pack.price - 10,
-        rateUpdatedAt: new Date(rateUpdatedAt * 1000).toISOString(),
+        rateUpdatedAt: new Date(rateUpdatedAtMs).toISOString(),
         createdAt: createdAt.toISOString(),
         expiresAt: expiresAt.toISOString(),
       });
