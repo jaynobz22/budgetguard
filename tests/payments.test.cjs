@@ -32,7 +32,7 @@ before(async()=> {
 after(async()=>{await db?.close();delete globalThis.__paymentTestSql;});
 test('Pay-As-You-Go Credit Packs unlock all features when credits > 0 and keep Manual + Read-Only views free at 0',()=>{
  assert.deepEqual(Object.keys(rules.CREDIT_PACKS),['starter','sulit','negosyo','pakyaw']);
- assert.equal(rules.CREDIT_PACKS.starter.paypalPrice,120);
+ assert.deepEqual(Object.values(rules.CREDIT_PACKS).map(pack=>pack.paypalPrice),[119.05,274.33,533.13,1050.72]);
  assert.equal(rules.CREDIT_PACKS.starter.price,100); assert.equal(rules.CREDIT_PACKS.starter.credits,250);
  assert.equal(rules.CREDIT_PACKS.sulit.price,250); assert.equal(rules.CREDIT_PACKS.sulit.credits,750);
  assert.equal(rules.CREDIT_PACKS.negosyo.price,500); assert.equal(rules.CREDIT_PACKS.negosyo.credits,1650);
@@ -55,9 +55,9 @@ test('the server sets the amount and credits from the chosen pack and rejects un
  assert.deepEqual(rules.paymentInput({pack:'negosyo',reference:'ABC-124',paidOn:'2026-12-21',amount:1},now),{plan:'negosyo',pack:'negosyo',billingPeriod:'topup',amount:500,creditsGranted:1650,reference:'ABC-124',paidOn:'2026-12-21'});
  for (const plan of ['free','gold','pro','premium','',null,1]) assert.throws(()=>rules.paymentInput({plan,reference:'ABC-123',paidOn:'2026-12-21'},now));
 });
-test('PayPal checkout supports every credit pack with the PHP20 fee and matching credits',()=>{
+test('PayPal checkout charges the exact domestic PHP amounts and grants the matching credits',()=>{
  const now=new Date('2026-12-21T09:45:00Z');
- for (const [pack,amount,credits] of [['starter',120,250],['sulit',270,750],['negosyo',520,1650],['pakyaw',1020,3500]]) {
+ for (const [pack,amount,credits] of [['starter',119.05,250],['sulit',274.33,750],['negosyo',533.13,1650],['pakyaw',1050.72,3500]]) {
   const payment=rules.paypalPaymentInput({pack,orderId:`ORDER-${pack}`},now);
   assert.equal(payment.pack,pack);
   assert.equal(payment.amount,amount);
@@ -65,7 +65,7 @@ test('PayPal checkout supports every credit pack with the PHP20 fee and matching
  }
  assert.throws(()=>rules.paypalPaymentInput({pack:'not-a-pack',orderId:'ORDER-INVALID'}));
 });
-test('PayPal order creation charges the selected pack price plus its processing fee',async()=>{
+test('PayPal order creation uses the exact domestic PHP charge for each pack',async()=>{
  const originalFetch=globalThis.fetch, orders=[];
  globalThis.fetch=async(url,options={})=>{
   if(String(url).endsWith('/v1/oauth2/token')){
@@ -84,7 +84,7 @@ test('PayPal order creation charges the selected pack price plus its processing 
    assert.equal(result.status,200);
   }
  } finally { globalThis.fetch=originalFetch; }
- assert.deepEqual(orders.map(order=>Number(order.purchase_units[0].amount.value)),[120,270,520,1020]);
+ assert.deepEqual(orders.map(order=>Number(order.purchase_units[0].amount.value)),[119.05,274.33,533.13,1050.72]);
  assert.deepEqual(orders.map(order=>order.purchase_units[0].custom_id),['1:starter','1:sulit','1:negosyo','1:pakyaw']);
 });
 test('PayPal credential failures identify live app mismatch without exposing secrets',async()=>{
@@ -272,7 +272,7 @@ test('PayPal capture rejects an order for a different pack before capturing it',
   if(target.endsWith('/v1/oauth2/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
   if(target.endsWith('/v2/checkout/orders/ORDER-STARTER')){
    requests.push('verify-order');
-   return new Response(JSON.stringify({purchase_units:[{custom_id:'1:starter',amount:{currency_code:'PHP',value:'120.00'}}]}),{status:200});
+   return new Response(JSON.stringify({purchase_units:[{custom_id:'1:starter',amount:{currency_code:'PHP',value:'119.05'}}]}),{status:200});
   }
   requests.push('unexpected-capture');
   throw new Error(`Unexpected PayPal request: ${target}`);

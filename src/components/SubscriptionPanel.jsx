@@ -25,7 +25,7 @@ function date(value) {
 const PESO = value => `₱${Number(value || 0).toLocaleString('en-PH')}`
 const MONEY = value => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const formatCredits = value => (Number(value) || 0).toLocaleString('en-PH')
-const paypalPrice = pack => Number(pack.paypalPrice) || Number(pack.price) + 20
+const paypalPrice = pack => Number(pack.paypalPrice)
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
 const PACK_LIST = Object.values(CREDIT_PACKS)
 const LEGACY_LABELS = { pro: 'Pro (Legacy)', premium: 'Premium (Legacy)', smart_ai: 'SMART AI (Legacy)' }
@@ -208,7 +208,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
             QR Payment <span>{PESO(pack.price)} · Manual</span>
           </button>
           <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
-            PayPal / Card <span>{PESO(paypalPrice(pack))} · Instant</span>
+            PayPal / Card <span>{MONEY(paypalPrice(pack))} · Instant</span>
           </button>
           {cryptoEligible && (
             <button type="button" role="tab" aria-selected={tab === 'crypto'} onClick={() => setTab('crypto')}>
@@ -218,8 +218,8 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
         </div>
         {tab === 'paypal' ? (
           <>
-            <p className="bg-payment-price">{PESO(paypalPrice(pack))} total <span>{formatCredits(pack.credits)} Credits · Instant Automatic Top-Up</span></p>
-            <p className="text-sm font-semibold text-accent mb-3">May +₱20 processing fee kung gusto mo ng matic at instant pasok agad ang credits.</p>
+            <p className="bg-payment-price">{MONEY(paypalPrice(pack))} total <span>{formatCredits(pack.credits)} Credits · Instant Automatic Top-Up</span></p>
+            <p className="text-sm font-semibold text-accent mb-3">PayPal processing fee: {MONEY(paypalPrice(pack) - pack.price)}. Ito ang dagdag para matanggap ang buong halaga ng pack; instant ang credits pagkatapos magbayad.</p>
             <p className="text-soft mb-4">Pay securely with PayPal balance, Visa, Mastercard, or local GCash/Maya debit &amp; credit cards. Credits will be added instantly upon payment success.</p>
             {ppLoading && <p className="text-soft">Loading PayPal Secure Checkout…</p>}
             {ppError && <p role="alert" className="mb-3">{ppError}</p>}

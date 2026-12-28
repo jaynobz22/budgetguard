@@ -20,7 +20,7 @@ export const CREDIT_PACKS = Object.freeze({
     idealFor: 'Ideal for ~1.5 to 2 months of weekly grocery/palengke trips.',
     period: '250 credits',
     billingPeriod: 'topup',
-    paypalPrice: 120,
+    paypalPrice: 119.05,
   }),
   sulit: Object.freeze({
     id: 'sulit',
@@ -34,6 +34,7 @@ export const CREDIT_PACKS = Object.freeze({
     idealFor: 'Ideal for ~4 to 6 months of regular family shopping.',
     period: '750 credits',
     billingPeriod: 'topup',
+    paypalPrice: 274.33,
   }),
   negosyo: Object.freeze({
     id: 'negosyo',
@@ -47,6 +48,7 @@ export const CREDIT_PACKS = Object.freeze({
     idealFor: 'Ideal for ~1 to 2 months of daily sari-sari store or reseller use.',
     period: '1,650 credits',
     billingPeriod: 'topup',
+    paypalPrice: 533.13,
   }),
   pakyaw: Object.freeze({
     id: 'pakyaw',
@@ -60,6 +62,7 @@ export const CREDIT_PACKS = Object.freeze({
     idealFor: 'Lasts ~2–3 months for busy stores, or up to 2–3 years for weekly shoppers.',
     period: '3,500 credits',
     billingPeriod: 'topup',
+    paypalPrice: 1050.72,
   }),
 });
 
@@ -182,7 +185,7 @@ export function paypalPaymentInput(body, now = new Date()) {
     plan: pack.id,
     pack: pack.id,
     billingPeriod: pack.billingPeriod,
-    amount: pack.paypalPrice || pack.price + 20,
+    amount: pack.paypalPrice,
     creditsGranted: pack.credits,
     reference: orderId,
     paidOn: new Date(now.getTime() + 8*3600000).toISOString().slice(0, 10),

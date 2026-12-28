@@ -225,7 +225,7 @@ const worker = {
       const packId = body?.pack || body?.plan || 'starter';
       if (!Object.hasOwn(CREDIT_PACKS, packId)) return json({ error: 'Invalid credit pack selected.' }, 400);
       const pack = CREDIT_PACKS[packId];
-      const amountPhp = pack.paypalPrice || pack.price + 20;
+      const amountPhp = pack.paypalPrice;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = paypalBasicAuth(clientId, clientSecret);
@@ -293,7 +293,7 @@ const worker = {
       if (!orderId) return json({ error: 'PayPal order ID is required.' }, 400);
       if (!Object.hasOwn(CREDIT_PACKS, packId)) return json({ error: 'Invalid credit pack selected.' }, 400);
       const pack = CREDIT_PACKS[packId];
-      const amountPhp = pack.paypalPrice || pack.price + 20;
+      const amountPhp = pack.paypalPrice;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = paypalBasicAuth(clientId, clientSecret);
