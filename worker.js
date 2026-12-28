@@ -1,6 +1,7 @@
 import { referralCode, payoutInput } from './affiliates/rules.mjs';
 import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, canUse, CREDIT_PACKS, FREE_TASTE_CREDITS } from './payments/rules.mjs';
+import { CRYPTO_NETWORKS, CRYPTO_QUOTE_TTL_MINUTES, cryptoQuoteAmount, normalizeCryptoHash, inspectSolanaUsdtTransaction, inspectTronUsdtEvents, receivedAmountCoversPack } from './payments/crypto.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
 import { handleAi, handleCart } from './ai/server.mjs';
@@ -186,7 +187,7 @@ const worker = {
       } catch(e) { return json({error:'Affiliate service is unavailable. Refresh or contact support; do not resubmit a payment.'},503); }
     }
 
-    if (pathname.startsWith('/api/subscription') || pathname.startsWith('/api/admin/payments') || pathname.startsWith('/api/paypal/')) {
+    if (pathname.startsWith('/api/subscription') || pathname.startsWith('/api/admin/payments') || pathname.startsWith('/api/paypal/') || pathname.startsWith('/api/crypto/')) {
       const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
       try {
         const isAdmin = pathname.startsWith('/api/admin/payments');
@@ -370,6 +371,144 @@ const worker = {
 
       return json({ success: true, payment: rows[0], credits: rows[0].new_credits });
     }
+
+    if (pathname === '/api/crypto/quote' && request.method === 'POST') {
+      const body = await readJson(request);
+      const packId = body?.pack;
+      const network = body?.network;
+      if (!['negosyo', 'pakyaw'].includes(packId)) return json({ error: 'Crypto is available for the ₱500 and ₱1,000 packs only.' }, 400);
+      if (!Object.hasOwn(CRYPTO_NETWORKS, network)) return json({ error: 'Choose USDT TRC20 or USDT Solana.' }, 400);
+
+      const rateRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=php&include_last_updated_at=true', {
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      });
+      const rateData = await rateRes.json().catch(() => ({}));
+      const phpPerUsdt = Number(rateData?.tether?.php);
+      const rateUpdatedAt = Number(rateData?.tether?.last_updated_at);
+      const now = Date.now();
+      if (!rateRes.ok || !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 ||
+          !Number.isFinite(rateUpdatedAt) || now - rateUpdatedAt * 1000 > 10 * 60 * 1000 ||
+          rateUpdatedAt * 1000 > now + 60 * 1000) {
+        console.error('Live USDT/PHP rate unavailable', { status: rateRes.status });
+        return json({ error: 'The live USDT/PHP rate is unavailable right now. Please try again shortly.' }, 502);
+      }
+
+      const pack = CREDIT_PACKS[packId];
+      const amountUsdt = cryptoQuoteAmount(pack.price, phpPerUsdt);
+      const quoteId = crypto.randomUUID();
+      const createdAt = new Date(now);
+      const expiresAt = new Date(now + CRYPTO_QUOTE_TTL_MINUTES * 60 * 1000);
+      const [quote] = await sql`
+        INSERT INTO bg_crypto_quotes
+          (id, user_id, pack, network, amount_usdt, php_per_usdt, rate_updated_at, expires_at)
+        VALUES
+          (${quoteId}, ${user.id}, ${packId}, ${network}, ${amountUsdt}, ${phpPerUsdt},
+           ${new Date(rateUpdatedAt * 1000).toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz)
+        RETURNING id
+      `;
+      if (!quote) return json({ error: 'Could not create a crypto quote. Please try again.' }, 503);
+      return json({
+        quoteId,
+        pack: packId,
+        network,
+        address: CRYPTO_NETWORKS[network].address,
+        qr: CRYPTO_NETWORKS[network].qr,
+        amountUsdt,
+        phpPerUsdt,
+        packPricePhp: pack.price,
+        minimumReceivedPhp: pack.price - 10,
+        rateUpdatedAt: new Date(rateUpdatedAt * 1000).toISOString(),
+        createdAt: createdAt.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+      });
+    }
+
+    if (pathname === '/api/crypto/verify' && request.method === 'POST') {
+      const body = await readJson(request);
+      const quoteId = typeof body?.quoteId === 'string' ? body.quoteId.trim() : '';
+      if (!/^[a-f0-9-]{36}$/i.test(quoteId)) return json({ error: 'A valid crypto quote is required.' }, 400);
+      const [quote] = await sql`
+        SELECT id, user_id, pack, network, amount_usdt, php_per_usdt, created_at, expires_at, status
+        FROM bg_crypto_quotes WHERE id = ${quoteId} AND user_id = ${user.id} AND status = 'pending'
+      `;
+      if (!quote) return json({ error: 'This crypto quote is not available. Request a fresh quote.' }, 404);
+      const txHash = normalizeCryptoHash(quote.network, body?.txHash);
+      if (!txHash) return json({ error: `Enter a valid ${quote.network === 'trc20' ? 'TRON transaction ID' : 'Solana transaction signature'}.` }, 400);
+
+      let verifiedTransfer;
+      if (quote.network === 'trc20') {
+        const txRes = await fetch(`https://api.trongrid.io/v1/transactions/${encodeURIComponent(txHash)}/events?only_confirmed=true`, {
+          headers: { Accept: 'application/json' },
+        });
+        const txData = await txRes.json().catch(() => ({}));
+        if (!txRes.ok) {
+          console.error('TRON transaction verification failed', { status: txRes.status });
+          return json({ error: 'TRON verification is temporarily unavailable. Please try again later.' }, 502);
+        }
+        verifiedTransfer = inspectTronUsdtEvents(txData, txHash, CRYPTO_NETWORKS.trc20.address);
+      } else {
+        const txRes = await fetch('https://api.mainnet-beta.solana.com', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'getTransaction',
+            params: [txHash, { encoding: 'jsonParsed', commitment: 'finalized', maxSupportedTransactionVersion: 0 }],
+          }),
+        });
+        const txData = await txRes.json().catch(() => ({}));
+        if (!txRes.ok || txData?.error) {
+          console.error('Solana transaction verification failed', { status: txRes.status, code: txData?.error?.code || 'rpc_error' });
+          return json({ error: 'Solana verification is temporarily unavailable. Please try again later.' }, 502);
+        }
+        verifiedTransfer = inspectSolanaUsdtTransaction(txData, txHash, CRYPTO_NETWORKS.solana.address);
+      }
+
+      if (!verifiedTransfer) return json({ error: 'Transaction not found, not finalized, or it did not send USDT to the selected RedotPay address.' }, 409);
+
+      const createdAtMs = Date.parse(quote.created_at);
+      const expiresAtMs = Date.parse(quote.expires_at);
+      if (verifiedTransfer.timestampMs < createdAtMs - 60 * 1000 || verifiedTransfer.timestampMs > expiresAtMs) {
+        return json({ error: 'The transfer was outside this quote’s 15-minute validity window. Contact support with the transaction hash.' }, 400);
+      }
+
+      const pack = CREDIT_PACKS[quote.pack];
+      const phpPerUsdt = Number(quote.php_per_usdt);
+      if (!receivedAmountCoversPack(verifiedTransfer.receivedMicroUsdt, phpPerUsdt, pack.price)) {
+        return json({ error: `The verified transfer is short. At least ${(pack.price - 10).toFixed(2)} PHP equivalent must reach the wallet after network fees.` }, 400);
+      }
+
+      const reference = `crypto-${quote.network}:${txHash}`;
+      const paidOn = new Date(verifiedTransfer.timestampMs + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const note = `On-chain USDT ${quote.network} verified; tx ${txHash}`;
+      const rows = await sql`
+        WITH eligible_quote AS MATERIALIZED (
+          SELECT id, user_id, pack FROM bg_crypto_quotes
+          WHERE id = ${quoteId} AND user_id = ${user.id} AND status = 'pending'
+          FOR UPDATE
+        ), inserted_payment AS (
+          INSERT INTO bg_payments
+            (id, user_id, reference, paid_on, amount, plan, billing_period, credits_granted, status, review_note)
+          SELECT ${crypto.randomUUID()}, q.user_id, ${reference}, ${paidOn}::date, ${pack.price},
+            ${pack.id}, ${pack.billingPeriod}, ${pack.credits}, 'pending', ${note}
+          FROM eligible_quote q
+          ON CONFLICT DO NOTHING
+          RETURNING id, user_id
+        ), verified_quote AS (
+          UPDATE bg_crypto_quotes q
+          SET status = 'verified', tx_hash = ${txHash}, payment_id = p.id
+          FROM inserted_payment p
+          WHERE q.id = ${quoteId} AND q.status = 'pending'
+          RETURNING q.id
+        )
+        SELECT p.id FROM inserted_payment p
+        JOIN verified_quote q ON q.id = ${quoteId}
+      `;
+      if (!rows.length) return json({ error: 'This transaction was already used, or there is another payment waiting for owner approval.' }, 409);
+      return json({ success: true, status: 'pending', creditsGranted: pack.credits, paymentId: rows[0].id });
+    }
+
         if (pathname === '/api/subscription' && request.method === 'POST') {
           let input;
           try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }

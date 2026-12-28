@@ -1,4 +1,5 @@
 -- Run in the BudgetGuard Neon SQL Editor before deploying the new worker.
+-- Crypto checkout also requires payments/crypto-setup.sql after this file.
 -- Safe to run again: nothing is deleted, no payment is approved and no paid access is granted.
 BEGIN;
 ALTER TABLE bg_users ADD COLUMN IF NOT EXISTS pro_until TIMESTAMPTZ;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HelpLink } from './HelpPages'
 import { AffiliateAdmin } from './AffiliatePanel'
 import { CREDIT_PACKS } from '../../payments/rules.mjs'
+import { CRYPTO_NETWORKS, REDOTPAY_REFERRAL_URL, REDOTPAY_REFERRAL_CODE } from '../../payments/crypto.mjs'
 
 async function api(path, { key, ...options } = {}) {
   const token = key || localStorage.getItem('budgetGuard_token') || ''
@@ -29,15 +30,35 @@ const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10
 const PACK_LIST = Object.values(CREDIT_PACKS)
 const LEGACY_LABELS = { pro: 'Pro (Legacy)', premium: 'Premium (Legacy)', smart_ai: 'SMART AI (Legacy)' }
 const packLabel = id => CREDIT_PACKS[id]?.label || LEGACY_LABELS[id] || 'Credit Pack'
+function cryptoPayment(reference) {
+  const match = typeof reference === 'string' && reference.match(/^crypto-(trc20|solana):([a-zA-Z0-9]+)$/)
+  if (!match) return null
+  const [, network, hash] = match
+  return {
+    network: network === 'trc20' ? 'USDT TRC20' : 'USDT Solana',
+    explorer: network === 'trc20'
+      ? `https://tronscan.org/#/transaction/${hash}`
+      : `https://explorer.solana.com/tx/${hash}`,
+  }
+}
 
-function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) {
-  const [tab, setTab] = useState('qr')
+function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, onPayPalSuccess, onCryptoSuccess }) {
+  const [tab, setTab] = useState(initialTab)
   const [reference, setReference] = useState('')
   const [paidOn, setPaidOn] = useState(today())
   const [ppConfig, setPpConfig] = useState(null)
   const [ppLoading, setPpLoading] = useState(false)
   const [ppError, setPpError] = useState('')
+  const [cryptoNetwork, setCryptoNetwork] = useState('trc20')
+  const [cryptoQuote, setCryptoQuote] = useState(null)
+  const [cryptoHash, setCryptoHash] = useState('')
+  const [cryptoLoading, setCryptoLoading] = useState(false)
+  const [cryptoSubmitting, setCryptoSubmitting] = useState(false)
+  const [cryptoError, setCryptoError] = useState('')
+  const [cryptoRefresh, setCryptoRefresh] = useState(0)
+  const [copiedAddress, setCopiedAddress] = useState(false)
   const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter
+  const cryptoEligible = pack.price >= 500
 
   function renderPayPalButton() {
     const container = document.getElementById('paypal-button-container')
@@ -128,18 +149,72 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
     }
   }, [tab, ppConfig])
 
+  useEffect(() => {
+    if (tab !== 'crypto' || !cryptoEligible) return
+    let cancelled = false
+    setCryptoLoading(true)
+    setCryptoError('')
+    setCryptoQuote(null)
+    api('/api/crypto/quote', {
+      method: 'POST',
+      body: JSON.stringify({ pack: pack.id, network: cryptoNetwork }),
+    })
+      .then(data => {
+        if (!cancelled) setCryptoQuote(data)
+      })
+      .catch(error => {
+        if (!cancelled) setCryptoError(error.message)
+      })
+      .finally(() => {
+        if (!cancelled) setCryptoLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [tab, pack.id, cryptoNetwork, cryptoRefresh])
+
+  async function submitCrypto(event) {
+    event.preventDefault()
+    if (!cryptoQuote || cryptoSubmitting) return
+    setCryptoSubmitting(true)
+    setCryptoError('')
+    try {
+      const result = await api('/api/crypto/verify', {
+        method: 'POST',
+        body: JSON.stringify({ quoteId: cryptoQuote.quoteId, txHash: cryptoHash }),
+      })
+      onCryptoSuccess(result)
+    } catch (error) {
+      setCryptoError(error.message)
+    } finally {
+      setCryptoSubmitting(false)
+    }
+  }
+
+  async function copyCryptoAddress() {
+    try {
+      await navigator.clipboard.writeText(cryptoQuote.address)
+      setCopiedAddress(true)
+    } catch {
+      setCryptoError('Could not copy the address. Select it and copy it manually.')
+    }
+  }
+
   return (
     <div className="bg-pay-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
       <div className="bg-pay-dialog bg-payment" role="dialog" aria-modal="true" aria-labelledby="bg-pay-title" style={{ maxWidth: '520px' }}>
         <button type="button" className="bg-pay-close" onClick={onClose} aria-label="Close payment">×</button>
         <h2 id="bg-pay-title">Buy {pack.label}</h2>
-        <div className="bg-subtabs bg-subtabs-2 bg-pay-methods" role="tablist" aria-label="Payment options">
+        <div className={`bg-subtabs ${cryptoEligible ? 'bg-subtabs-grid' : 'bg-subtabs-2'} bg-pay-methods`} role="tablist" aria-label="Payment options">
           <button type="button" role="tab" aria-selected={tab === 'qr'} onClick={() => setTab('qr')}>
             QR Payment <span>{PESO(pack.price)} · Manual</span>
           </button>
           <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
             PayPal / Card <span>{PESO(paypalPrice(pack))} · Instant</span>
           </button>
+          {cryptoEligible && (
+            <button type="button" role="tab" aria-selected={tab === 'crypto'} onClick={() => setTab('crypto')}>
+              Crypto <span>USDT · TRC20 / Solana</span>
+            </button>
+          )}
         </div>
         {tab === 'paypal' ? (
           <>
@@ -149,6 +224,47 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
             {ppLoading && <p className="text-soft">Loading PayPal Secure Checkout…</p>}
             {ppError && <p role="alert" className="mb-3">{ppError}</p>}
             <div id="paypal-button-container" className="bg-paypal-checkout" />
+          </>
+        ) : tab === 'crypto' ? (
+          <>
+            <p className="bg-payment-price">USDT <span>{formatCredits(pack.credits)} Credits · Owner approval after verification</span></p>
+            <div className="bg-subtabs bg-subtabs-2 bg-crypto-networks" role="tablist" aria-label="USDT network">
+              <button type="button" role="tab" aria-selected={cryptoNetwork === 'trc20'} onClick={() => { setCryptoNetwork('trc20'); setCryptoHash(''); setCopiedAddress(false) }}>TRC20</button>
+              <button type="button" role="tab" aria-selected={cryptoNetwork === 'solana'} onClick={() => { setCryptoNetwork('solana'); setCryptoHash(''); setCopiedAddress(false) }}>Solana</button>
+            </div>
+            {cryptoLoading && <p className="text-soft">Getting live USDT/PHP rate…</p>}
+            {cryptoQuote && (
+              <>
+                <p className="bg-crypto-amount">{Number(cryptoQuote.amountUsdt).toFixed(2)} USDT</p>
+                <p className="text-soft">Live rate: 1 USDT ≈ {MONEY(cryptoQuote.phpPerUsdt)} (updated {new Date(cryptoQuote.rateUpdatedAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}) · Quote expires {new Date(cryptoQuote.expiresAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}.</p>
+                <p className="text-soft">Amount includes a 1 USDT buffer toward network fees. The sending wallet may still charge its fee separately. The confirmed amount received must be worth at least {PESO(cryptoQuote.minimumReceivedPhp)} at the locked rate. After on-chain verification, the request waits for owner approval before credits are added.</p>
+                <img src={cryptoQuote.qr} width="220" height="220" alt={`${CRYPTO_NETWORKS[cryptoNetwork].label} RedotPay deposit QR`} className="bg-payment-qr bg-crypto-qr" />
+                <label className="bg-field">RedotPay receive address · {cryptoNetwork === 'trc20' ? 'TRC20 network' : 'Solana network'}
+                  <input value={cryptoQuote.address} readOnly onFocus={event => event.target.select()} />
+                </label>
+                <button type="button" className="bg-secondary-button" onClick={copyCryptoAddress}>{copiedAddress ? 'Address copied' : 'Copy receive address'}</button>
+                <ol className="bg-pay-steps">
+                  <li>Send exactly the quoted USDT amount using only the selected network. Sending another token or network can permanently lose funds.</li>
+                  <li>After the transfer is finalized, paste its transaction hash/signature below. The system checks it automatically; credits are added after the owner approves the verified request.</li>
+                </ol>
+                <form onSubmit={submitCrypto}>
+                  <label className="bg-field">{cryptoNetwork === 'trc20' ? 'TRON transaction ID' : 'Solana transaction signature'}
+                    <input value={cryptoHash} onChange={event => setCryptoHash(event.target.value.trim())} minLength={64} maxLength={90} required autoComplete="off" />
+                  </label>
+                  <button className="bg-primary-button" disabled={cryptoSubmitting || cryptoLoading} type="submit">
+                    {cryptoSubmitting ? 'Verifying on-chain…' : 'Verify transfer and request approval'}
+                  </button>
+                </form>
+              </>
+            )}
+            {cryptoError && <p role="alert" className="bg-crypto-error">{cryptoError}</p>}
+            {!cryptoLoading && <button type="button" className="bg-secondary-button" onClick={() => setCryptoRefresh(value => value + 1)}>Refresh live quote</button>}
+            <details className="bg-crypto-referral">
+              <summary>Wala pang crypto wallet? RedotPay account suggestion</summary>
+              <img src="/redotpay-referral-qr.png" width="132" height="132" alt="RedotPay referral QR code" />
+              <p>Referral code: <strong>{REDOTPAY_REFERRAL_CODE}</strong></p>
+              <a href={REDOTPAY_REFERRAL_URL} target="_blank" rel="noreferrer">Register with RedotPay referral</a>
+            </details>
           </>
         ) : (
           <>
@@ -192,6 +308,7 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
   const [payError, setPayError] = useState('')
   const [notice, setNotice] = useState('')
   const [payPack, setPayPack] = useState(null)
+  const [payMethod, setPayMethod] = useState('qr')
 
   async function load() {
     setBusy(true)
@@ -218,6 +335,7 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
     if (!requestedPlan || !ready) return
     if (!pending) {
       setPayError('')
+      setPayMethod('qr')
       setPayPack(CREDIT_PACKS[requestedPlan] ? requestedPlan : 'negosyo')
     }
     onRequestHandled?.()
@@ -278,10 +396,21 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
               <button type="button" className="bg-primary-button" disabled={!ready || busy || !!pending} onClick={() => {
                 setPayError('')
                 setNotice('')
+                setPayMethod('qr')
                 setPayPack(pack.id)
               }}>
                 Buy {pack.label} · {PESO(pack.price)}
               </button>
+              {pack.price >= 500 && (
+                <button type="button" className="bg-secondary-button bg-crypto-plan-button" disabled={!ready || busy || !!pending} onClick={() => {
+                  setPayError('')
+                  setNotice('')
+                  setPayMethod('crypto')
+                  setPayPack(pack.id)
+                }}>
+                  Pay with USDT · TRC20 / Solana
+                </button>
+              )}
             </li>
           )
         })}
@@ -308,6 +437,7 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
       {payPack && (
         <PayDialog
           packId={payPack}
+          initialTab={payMethod}
           busy={busy}
           error={payError}
           onClose={() => setPayPack(null)}
@@ -315,6 +445,11 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
           onPayPalSuccess={result => {
             setPayPack(null)
             setNotice(`Instant PayPal payment captured! +${formatCredits(result.payment?.credits_granted ?? 250)} credits added successfully.`)
+            load()
+          }}
+          onCryptoSuccess={result => {
+            setPayPack(null)
+            setNotice(`Crypto transfer verified and sent for owner approval. ${formatCredits(result.creditsGranted)} credits will be added after approval.`)
             load()
           }}
         />
@@ -484,11 +619,14 @@ export function PaymentAdmin({ user, embedded = false }) {
                     {pendingPayments.map(payment => (
                       <li key={payment.id} className="p-2.5 rounded-lg bg-edge/10 border border-edge/30 text-xs">
                         <div className="flex justify-between font-bold mb-1"><span>{payment.full_name || payment.email}</span><span className="text-accent">₱{Number(payment.amount || 0).toFixed(2)}</span></div>
-                        <p className="text-soft mb-1 m-0">Pack: {packLabel(payment.plan)} · Ref: <strong>{payment.reference}</strong></p>
+                        <p className="text-soft mb-1 m-0">Pack: {packLabel(payment.plan)} · {cryptoPayment(payment.reference)?.network || 'Ref'}: <strong>{payment.reference}</strong></p>
+                        {cryptoPayment(payment.reference) && <a href={cryptoPayment(payment.reference).explorer} target="_blank" rel="noreferrer">Check on chain ↗</a>}
                         <p className="text-soft mb-2 m-0">Date: {date(payment.created_at)}</p>
                         <div className="flex gap-2">
-                          <button type="button" className="bg-primary-button text-[11px] py-1 px-2.5" disabled={busy} onClick={() => { setShowPendingDropdown(false); quickApprove(payment) }}>Approve</button>
-                          <button type="button" className="bg-secondary-button text-[11px] py-1 px-2.5" onClick={() => { setShowPendingDropdown(false); setSelected(payment); setVerified(false); setNote('') }}>Review</button>
+                          {cryptoPayment(payment.reference)
+                            ? <button type="button" className="bg-secondary-button text-[11px] py-1 px-2.5" onClick={() => { setShowPendingDropdown(false); setSelected(payment); setVerified(false); setNote('') }}>Review crypto</button>
+                            : <button type="button" className="bg-primary-button text-[11px] py-1 px-2.5" disabled={busy} onClick={() => { setShowPendingDropdown(false); quickApprove(payment) }}>Approve</button>}
+                          {!cryptoPayment(payment.reference) && <button type="button" className="bg-secondary-button text-[11px] py-1 px-2.5" onClick={() => { setShowPendingDropdown(false); setSelected(payment); setVerified(false); setNote('') }}>Review</button>}
                         </div>
                       </li>
                     ))}
@@ -537,7 +675,8 @@ export function PaymentAdmin({ user, embedded = false }) {
             <section className="bg-help-section" aria-label="Review selected payment">
               <h2>Review {selected.reference}</h2>
               <p>{selected.email} · {packLabel(selected.plan)} · ₱{Number(selected.amount || 0).toFixed(2)} · Payment date {String(selected.paid_on || '').slice(0, 10)}</p>
-              <label className="bg-verify"><input type="checkbox" checked={verified} onChange={event => setVerified(event.target.checked)} /> I checked the bank record, amount, date and reference; this is not an already-used payment.</label>
+              {cryptoPayment(selected.reference) && <p>Crypto network: {cryptoPayment(selected.reference).network} · <a href={cryptoPayment(selected.reference).explorer} target="_blank" rel="noreferrer">Open transaction in explorer ↗</a></p>}
+              <label className="bg-verify"><input type="checkbox" checked={verified} onChange={event => setVerified(event.target.checked)} /> {cryptoPayment(selected.reference) ? 'I checked the transaction, network, recipient, amount and that it has not already been credited.' : 'I checked the bank record, amount, date and reference; this is not an already-used payment.'}</label>
               <label className="bg-field">Review note<input maxLength={300} value={note} onChange={event => setNote(event.target.value)} placeholder="Required for rejection" /></label>
               <button disabled={!verified || busy} className="bg-primary-button" onClick={() => review('approved')}>Approve ₱{Number(selected.amount || 0).toFixed(2)} {packLabel(selected.plan)}</button>
               <button disabled={!verified || busy || !note.trim()} className="bg-secondary-button" onClick={() => review('rejected')}>Reject payment</button>

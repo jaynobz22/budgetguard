@@ -238,6 +238,15 @@ a:focus-visible, summary:focus-visible { outline: 3px solid var(--bg-primary); o
 .bg-pay-dialog a.bg-qr-download { width: min(100%, 260px); margin: 8px auto 16px; }
 .bg-pay-dialog .bg-pay-steps { margin: 14px 0; }
 .bg-pay-dialog form .bg-primary-button { margin-top: 12px; }
+.bg-crypto-networks { margin: 12px 0; }
+.bg-crypto-amount { margin: 10px 0 2px !important; color: var(--bg-primary); font-size: 30px !important; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.bg-pay-dialog .bg-crypto-qr { display: block; width: min(100%, 220px); margin: 12px auto; }
+.bg-crypto-error { color: var(--bg-danger); padding: 10px; border: 1px solid var(--bg-danger-line); border-radius: 10px; overflow-wrap: anywhere; }
+.bg-crypto-referral { margin-top: 16px; padding: 12px; border: 1px solid var(--bg-line); border-radius: 12px; background: var(--bg-soft); font-size: 12px; }
+.bg-crypto-referral summary { cursor: pointer; font-weight: 700; color: var(--bg-primary); }
+.bg-crypto-referral img { display: block; width: 132px; height: 132px; margin: 12px auto; border-radius: 8px; }
+.bg-crypto-referral p { text-align: center; }
+.bg-crypto-referral a { display: block; text-align: center; color: var(--bg-primary); text-decoration: underline; }
 .bg-paypal-checkout { max-width: 320px; min-height: 150px; margin: 18px auto 12px; }
 .reseller-switch.reseller-locked { padding: 0 14px; background: var(--bg-action); color: var(--bg-on-action); border-color: var(--bg-action); }
 @media (min-width: 640px) { .bg-pay-backdrop { align-items: center; } .bg-pay-dialog { border-radius: 20px; } }

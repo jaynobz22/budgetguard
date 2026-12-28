@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
 const path = require('node:path');
-let db, worker, rules;
+let db, worker, rules, cryptoRules;
 const key = 'test-only-owner-key-not-a-real-secret-12345';
 const env = { DATABASE_URL: 'test-only', PAYMENT_ADMIN_KEY:key };
 async function call(url, {method='GET', token='shopper-token', body, environment=env}={}) {
@@ -19,11 +19,14 @@ before(async()=> {
  await db.exec(fs.readFileSync('payments/setup.sql','utf8'));
  await db.exec(fs.readFileSync('ai/setup.sql','utf8'));
  await db.exec(fs.readFileSync('affiliates/setup.sql','utf8'));
+ await db.exec(fs.readFileSync('payments/crypto-setup.sql','utf8'));
+ await db.exec(fs.readFileSync('payments/crypto-setup.sql','utf8'));
  await db.exec(`ALTER TABLE bg_users ADD COLUMN is_payment_admin BOOLEAN NOT NULL DEFAULT FALSE;`);
  await db.exec(`INSERT INTO bg_users(full_name,email,plan) VALUES ('Shopper','shopper@example.test','paid'),('Other','other@example.test','free'); INSERT INTO bg_users(full_name,email,plan) VALUES ('Store owner','store@example.test','free'); INSERT INTO bg_sessions(token,user_id) VALUES ('shopper-token',1),('other-token',2),('store-token',3);`);
  globalThis.__paymentTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('payments/rules.mjs')).href);
- const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href)).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href)).replace("'./ai/server.mjs'",JSON.stringify(pathToFileURL(path.resolve('ai/server.mjs')).href));
+ cryptoRules=await import(pathToFileURL(path.resolve('payments/crypto.mjs')).href);
+ const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./payments/crypto.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/crypto.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href)).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href)).replace("'./ai/server.mjs'",JSON.stringify(pathToFileURL(path.resolve('ai/server.mjs')).href));
  worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__paymentTestSql;});
@@ -95,6 +98,151 @@ test('PayPal credential failures identify live app mismatch without exposing sec
  assert.match(result.data.error,/live API credentials/);
  assert.match(result.data.error,/same PayPal app/);
  assert.doesNotMatch(result.data.error,/test-secret/);
+});
+test('crypto helpers quote the PHP pack amount and accept only confirmed USDT transfers to the configured wallet',()=>{
+ assert.equal(cryptoRules.cryptoQuoteAmount(500,60),9.34);
+ assert.equal(cryptoRules.cryptoQuoteAmount(1000,60),17.67);
+ assert.equal(cryptoRules.normalizeCryptoHash('trc20','A'.repeat(64)),'a'.repeat(64));
+ assert.equal(cryptoRules.normalizeCryptoHash('solana','0'.repeat(88)),'');
+ const signature='5'.repeat(88), address=cryptoRules.CRYPTO_NETWORKS.solana.address;
+ const tx={
+  result:{
+   blockTime:Date.now()/1000|0,
+   transaction:{signatures:[signature]},
+   meta:{err:null,preTokenBalances:[],postTokenBalances:[{
+    owner:address,mint:cryptoRules.CRYPTO_NETWORKS.solana.token,
+    uiTokenAmount:{amount:'10000000',decimals:6},
+   }]},
+  },
+ };
+ assert.equal(cryptoRules.inspectSolanaUsdtTransaction(tx,signature,address).receivedMicroUsdt,10000000n);
+ tx.result.meta.postTokenBalances[0].mint='not-usdt';
+ assert.equal(cryptoRules.inspectSolanaUsdtTransaction(tx,signature,address),null);
+ assert.equal(cryptoRules.receivedAmountCoversPack(8_500_000n,60,500),true);
+ assert.equal(cryptoRules.receivedAmountCoversPack(8_000_000n,60,500),false);
+});
+test('crypto quote restricts packs and records a live 15-minute USDT quote',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async url=>{
+  assert.match(String(url),/api\.coingecko\.com/);
+  return new Response(JSON.stringify({tether:{php:60,last_updated_at:Math.floor(Date.now()/1000)}}),{status:200});
+ };
+ try {
+  const starter=await call('/api/crypto/quote',{method:'POST',body:{pack:'starter',network:'trc20'}});
+  assert.equal(starter.status,400);
+  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  assert.equal(quote.status,200);
+  assert.equal(quote.data.amountUsdt,9.34);
+  assert.equal(quote.data.address,cryptoRules.CRYPTO_NETWORKS.trc20.address);
+  assert.equal(Date.parse(quote.data.expiresAt)-Date.parse(quote.data.createdAt),15*60*1000);
+  const rows=await db.query('SELECT pack, network, amount_usdt, php_per_usdt FROM bg_crypto_quotes WHERE id=$1',[quote.data.quoteId]);
+  assert.deepEqual(rows.rows[0],{pack:'negosyo',network:'trc20',amount_usdt:'9.34',php_per_usdt:'60.00000000'});
+ } finally { globalThis.fetch=originalFetch; }
+});
+test('crypto transaction verification queues a payment for approval once and rejects a short payment',async()=>{
+ const originalFetch=globalThis.fetch;
+ let transferValue='10000000';
+ globalThis.fetch=async url=>{
+  const target=String(url);
+  if(target.includes('api.coingecko.com')) {
+   return new Response(JSON.stringify({tether:{php:60,last_updated_at:Math.floor(Date.now()/1000)}}),{status:200});
+  }
+  if(target.includes('api.trongrid.io')) {
+   const transactionId=target.split('/transactions/')[1].split('/')[0];
+   const quoteRows=await db.query('SELECT created_at FROM bg_crypto_quotes WHERE status=$1 ORDER BY created_at DESC LIMIT 1',['pending']);
+   const blockTimestamp=Date.parse(quoteRows.rows[0].created_at)+1000;
+   return new Response(JSON.stringify({data:[{
+    event_name:'Transfer',
+    contract_address:cryptoRules.CRYPTO_NETWORKS.trc20.token,
+    transaction_id:transactionId,
+    block_timestamp:blockTimestamp,
+    result:{to:cryptoRules.CRYPTO_NETWORKS.trc20.address,value:transferValue},
+   }]}),{status:200});
+  }
+  throw new Error(`Unexpected crypto request: ${target}`);
+ };
+ try {
+  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  assert.equal(quote.status,200);
+  const hash='b'.repeat(64);
+  const verified=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:hash}});
+  assert.equal(verified.status,200);
+  assert.equal(verified.data.status,'pending');
+  assert.equal(verified.data.creditsGranted,1650);
+  const [{credits:beforeApproval}]=(await db.query('SELECT credits FROM bg_users WHERE id=1')).rows;
+  assert.equal(beforeApproval,0);
+  const duplicate=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:hash}});
+  assert.equal(duplicate.status,404);
+  const approved=await call(`/api/admin/payments/${verified.data.paymentId}`,{method:'PATCH',token:key,body:{status:'approved',verified:true,note:'On-chain transfer confirmed'}});
+  assert.equal(approved.status,200);
+  const [{credits}]=(await db.query('SELECT credits FROM bg_users WHERE id=1')).rows;
+  assert.equal(credits,1650);
+
+  const replayQuote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  const replay=await call('/api/crypto/verify',{method:'POST',body:{quoteId:replayQuote.data.quoteId,txHash:hash}});
+  assert.equal(replay.status,409);
+  const shortQuote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  const secondHash='c'.repeat(64);
+  transferValue='8000000';
+  const short=await call('/api/crypto/verify',{method:'POST',body:{quoteId:shortQuote.data.quoteId,txHash:secondHash}});
+  assert.equal(short.status,400);
+  const [{count}]=(await db.query("SELECT COUNT(*)::int AS count FROM bg_payments WHERE reference LIKE 'crypto-%'")).rows;
+  assert.equal(count,1);
+ } finally {
+  globalThis.fetch=originalFetch;
+  await db.query('DELETE FROM bg_crypto_quotes WHERE user_id=1');
+  await db.query("DELETE FROM bg_payments WHERE reference LIKE 'crypto-%'");
+  await db.query("UPDATE bg_users SET credits=0,has_paid_topup=FALSE,plan='free' WHERE id=1");
+ }
+});
+test('crypto verification validates Solana mint, recipient and finalized transaction before owner approval',async()=>{
+ const originalFetch=globalThis.fetch;
+ let owner=cryptoRules.CRYPTO_NETWORKS.solana.address, mint='not-usdt';
+ globalThis.fetch=async (url,options={})=>{
+  if(String(url).includes('api.coingecko.com')) {
+   return new Response(JSON.stringify({tether:{php:60,last_updated_at:Math.floor(Date.now()/1000)}}),{status:200});
+  }
+  if(String(url)==='https://api.mainnet-beta.solana.com') {
+   const request=JSON.parse(options.body || '{}');
+   return new Response(JSON.stringify({
+    jsonrpc:'2.0',id:1,result:{
+     blockTime:Math.floor(Date.now()/1000),
+     transaction:{signatures:[request.params[0]]},
+     meta:{err:null,preTokenBalances:[],postTokenBalances:[{
+      owner,mint,
+      uiTokenAmount:{amount:'17000000',decimals:6},
+     }]},
+    },
+   }),{status:200});
+  }
+  throw new Error(`Unexpected crypto request: ${url}`);
+ };
+ try {
+  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'pakyaw',network:'solana'}});
+  assert.equal(quote.status,200);
+  const signature='5'.repeat(88);
+  const invalid=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:signature}});
+  assert.equal(invalid.status,409);
+  owner='not-the-redotpay-wallet';
+  const wrongOwner=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:signature}});
+  assert.equal(wrongOwner.status,409);
+  owner=cryptoRules.CRYPTO_NETWORKS.solana.address;
+  mint=cryptoRules.CRYPTO_NETWORKS.solana.token;
+  const verified=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:signature}});
+  assert.equal(verified.status,200);
+  assert.equal(verified.data.creditsGranted,3500);
+  const [{credits:beforeApproval}]=(await db.query('SELECT credits FROM bg_users WHERE id=1')).rows;
+  assert.equal(beforeApproval,0);
+  const approved=await call(`/api/admin/payments/${verified.data.paymentId}`,{method:'PATCH',token:key,body:{status:'approved',verified:true,note:'On-chain transfer confirmed'}});
+  assert.equal(approved.status,200);
+  const [{credits}]=(await db.query('SELECT credits FROM bg_users WHERE id=1')).rows;
+  assert.equal(credits,3500);
+ } finally {
+  globalThis.fetch=originalFetch;
+  await db.query('DELETE FROM bg_crypto_quotes WHERE user_id=1');
+  await db.query("DELETE FROM bg_payments WHERE reference LIKE 'crypto-%'");
+  await db.query("UPDATE bg_users SET credits=0,has_paid_topup=FALSE,plan='free' WHERE id=1");
+ }
 });
 test('PayPal capture rejects an order for a different pack before capturing it',async()=>{
  const originalFetch=globalThis.fetch, requests=[];

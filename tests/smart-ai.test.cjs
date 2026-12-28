@@ -33,7 +33,7 @@ before(async () => {
     INSERT INTO bg_sessions(token,user_id) VALUES ('trial',1),('smart',2),('free',3),('pro',4),('premium',5),('admin',6);`);
   globalThis.__smartAiSql = async (chunks, ...values) => (await db.query(chunks.reduce((s, c, i) => s + c + (i < values.length ? '$' + (i + 1) : ''), ''), values)).rows;
   let source = fs.readFileSync('worker.js', 'utf8').replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__smartAiSql;');
-  for (const file of ['payments/rules.mjs', 'purchases/rules.mjs', 'store/rules.mjs', 'affiliates/rules.mjs', 'ai/server.mjs']) source = source.replace(`'./${file}'`, href(file));
+  for (const file of ['payments/rules.mjs', 'payments/crypto.mjs', 'purchases/rules.mjs', 'store/rules.mjs', 'affiliates/rules.mjs', 'ai/server.mjs']) source = source.replace(`'./${file}'`, href(file));
   worker = (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))).default;
   rules = await import(pathToFileURL(path.resolve('payments/rules.mjs')).href);
   aiRules = await import(pathToFileURL(path.resolve('ai/rules.mjs')).href);
