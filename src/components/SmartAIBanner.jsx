@@ -37,7 +37,7 @@ export default function SmartAIBanner({ user, onUpgrade }) {
   return <>
     <aside className={`bg-ai-banner ${warning ? 'is-warning' : ''}`} aria-label="Credit balance">
       <div>
-        <strong>{warning ? 'Low credits remaining' : status.freeTaste ? 'SMART AI Free Taste' : 'Available Credits'}</strong>
+        <strong>{warning ? 'Low credits remaining' : status.freeTaste ? 'SMART AI FREE TRIAL' : 'Available Credits'}</strong>
         <span>{status.credits} {status.credits === 1 ? 'credit' : 'credits'} left · No Expiration · All Features Unlocked</span>
       </div>
       <button type="button" onClick={onUpgrade}>Buy Credits</button>
