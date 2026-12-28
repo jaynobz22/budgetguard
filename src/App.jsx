@@ -292,7 +292,7 @@ function App() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${canVoice ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-                    {user.unlimitedCredits ? 'UNLI CREDITS' : `${Number(user.credits || 0).toLocaleString('en-PH')} CREDITS`}
+                    {user?.unlimitedCredits ? 'UNLI CREDITS' : `${Number(user?.credits || 0).toLocaleString('en-PH')} CREDITS`}
                   </span>
                   <button
                     type="button"
