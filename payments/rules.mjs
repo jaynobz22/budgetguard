@@ -20,8 +20,8 @@ export const CREDIT_PACKS = Object.freeze({
     idealFor: 'Ideal for ~1.5 to 2 months of weekly grocery/palengke trips.',
     period: '250 credits',
     billingPeriod: 'topup',
-  }),
     paypalPrice: 120,
+  }),
   sulit: Object.freeze({
     id: 'sulit',
     label: 'Sulit Shopper Pack',
@@ -172,10 +172,10 @@ export function paymentInput(body, now = new Date()) {
 }
 export function paypalPaymentInput(body, now = new Date()) {
   const packId = body?.pack ?? body?.plan ?? 'starter';
-  if (packId !== 'starter' && !Object.hasOwn(CREDIT_PACKS, packId)) {
+  if (!Object.hasOwn(CREDIT_PACKS, packId)) {
     throw new Error('Invalid credit pack selected.');
   }
-  const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter;
+  const pack = CREDIT_PACKS[packId];
   const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
   if (!orderId) throw new Error('PayPal order ID is required.');
   return {

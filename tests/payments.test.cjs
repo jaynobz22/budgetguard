@@ -28,6 +28,8 @@ before(async()=> {
 });
 after(async()=>{await db?.close();delete globalThis.__paymentTestSql;});
 test('Pay-As-You-Go Credit Packs unlock all features when credits > 0 and keep Manual + Read-Only views free at 0',()=>{
+ assert.deepEqual(Object.keys(rules.CREDIT_PACKS),['starter','sulit','negosyo','pakyaw']);
+ assert.equal(rules.CREDIT_PACKS.starter.paypalPrice,120);
  assert.equal(rules.CREDIT_PACKS.starter.price,100); assert.equal(rules.CREDIT_PACKS.starter.credits,250);
  assert.equal(rules.CREDIT_PACKS.sulit.price,250); assert.equal(rules.CREDIT_PACKS.sulit.credits,750);
  assert.equal(rules.CREDIT_PACKS.negosyo.price,500); assert.equal(rules.CREDIT_PACKS.negosyo.credits,1650);
@@ -49,6 +51,54 @@ test('the server sets the amount and credits from the chosen pack and rejects un
  assert.deepEqual(rules.paymentInput({plan:'starter',reference:'ABC-123',paidOn:'2026-12-21',amount:1},now),{plan:'starter',pack:'starter',billingPeriod:'topup',amount:100,creditsGranted:250,reference:'ABC-123',paidOn:'2026-12-21'});
  assert.deepEqual(rules.paymentInput({pack:'negosyo',reference:'ABC-124',paidOn:'2026-12-21',amount:1},now),{plan:'negosyo',pack:'negosyo',billingPeriod:'topup',amount:500,creditsGranted:1650,reference:'ABC-124',paidOn:'2026-12-21'});
  for (const plan of ['free','gold','pro','premium','',null,1]) assert.throws(()=>rules.paymentInput({plan,reference:'ABC-123',paidOn:'2026-12-21'},now));
+});
+test('PayPal checkout supports every credit pack with the PHP20 fee and matching credits',()=>{
+ const now=new Date('2026-12-21T09:45:00Z');
+ for (const [pack,amount,credits] of [['starter',120,250],['sulit',270,750],['negosyo',520,1650],['pakyaw',1020,3500]]) {
+  const payment=rules.paypalPaymentInput({pack,orderId:`ORDER-${pack}`},now);
+  assert.equal(payment.pack,pack);
+  assert.equal(payment.amount,amount);
+  assert.equal(payment.creditsGranted,credits);
+ }
+ assert.throws(()=>rules.paypalPaymentInput({pack:'not-a-pack',orderId:'ORDER-INVALID'}));
+});
+test('PayPal order creation charges the selected pack price plus its processing fee',async()=>{
+ const originalFetch=globalThis.fetch, orders=[];
+ globalThis.fetch=async(url,options={})=>{
+  if(String(url).endsWith('/v1/oauth/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
+  if(String(url).endsWith('/v2/checkout/orders')){
+   orders.push(JSON.parse(options.body));
+   return new Response(JSON.stringify({id:`PAYPAL-${orders.length}`,status:'CREATED'}),{status:201});
+  }
+  throw new Error(`Unexpected PayPal request: ${url}`);
+ };
+ try {
+  for(const pack of ['starter','sulit','negosyo','pakyaw']){
+   const result=await call('/api/paypal/create-order',{method:'POST',body:{pack},environment:{...env,PAYPAL_CLIENT_ID:'test-client',PAYPAL_CLIENT_SECRET:'test-secret'}});
+   assert.equal(result.status,200);
+  }
+ } finally { globalThis.fetch=originalFetch; }
+ assert.deepEqual(orders.map(order=>Number(order.purchase_units[0].amount.value)),[120,270,520,1020]);
+ assert.deepEqual(orders.map(order=>order.purchase_units[0].custom_id),['1:starter','1:sulit','1:negosyo','1:pakyaw']);
+});
+test('PayPal capture rejects an order for a different pack before capturing it',async()=>{
+ const originalFetch=globalThis.fetch, requests=[];
+ globalThis.fetch=async(url)=>{
+  const target=String(url);
+  if(target.endsWith('/v1/oauth/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
+  if(target.endsWith('/v2/checkout/orders/ORDER-STARTER')){
+   requests.push('verify-order');
+   return new Response(JSON.stringify({purchase_units:[{custom_id:'1:starter',amount:{currency_code:'PHP',value:'120.00'}}]}),{status:200});
+  }
+  requests.push('unexpected-capture');
+  throw new Error(`Unexpected PayPal request: ${target}`);
+ };
+ let result;
+ try {
+  result=await call('/api/paypal/capture-order',{method:'POST',body:{pack:'pakyaw',orderId:'ORDER-STARTER'},environment:{...env,PAYPAL_CLIENT_ID:'test-client',PAYPAL_CLIENT_SECRET:'test-secret'}});
+ } finally { globalThis.fetch=originalFetch; }
+ assert.equal(result.status,400);
+ assert.deepEqual(requests,['verify-order']);
 });
 test('payment reference and real, non-future payment date are validated',()=>{
  assert.deepEqual(rules.paymentInput({pack:'pakyaw',reference:' abc-123 ',paidOn:'2026-12-21'},new Date('2026-12-21T09:45:00Z')),{plan:'pakyaw',pack:'pakyaw',billingPeriod:'topup',amount:1000,creditsGranted:3500,reference:'ABC-123',paidOn:'2026-12-21'});

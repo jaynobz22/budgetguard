@@ -24,6 +24,7 @@ function date(value) {
 const PESO = value => `₱${Number(value || 0).toLocaleString('en-PH')}`
 const MONEY = value => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const formatCredits = value => (Number(value) || 0).toLocaleString('en-PH')
+const paypalPrice = pack => Number(pack.paypalPrice) || Number(pack.price) + 20
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
 const PACK_LIST = Object.values(CREDIT_PACKS)
 const LEGACY_LABELS = { pro: 'Pro (Legacy)', premium: 'Premium (Legacy)', smart_ai: 'SMART AI (Legacy)' }
@@ -37,7 +38,6 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
   const [ppLoading, setPpLoading] = useState(false)
   const [ppError, setPpError] = useState('')
   const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter
-  const isStarter = pack.id === 'starter'
 
   function renderPayPalButton() {
     const container = document.getElementById('paypal-button-container')
@@ -87,7 +87,7 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
   }, [onClose])
 
   useEffect(() => {
-    if (tab !== 'paypal' || !isStarter) return
+    if (tab !== 'paypal') return
     if (ppConfig) {
       if (!ppConfig.clientId || !window.paypal) return
       const frame = requestAnimationFrame(renderPayPalButton)
@@ -126,26 +126,24 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
     return () => {
       cancelled = true
     }
-  }, [tab, isStarter, ppConfig])
+  }, [tab, ppConfig])
 
   return (
     <div className="bg-pay-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
       <div className="bg-pay-dialog bg-payment" role="dialog" aria-modal="true" aria-labelledby="bg-pay-title" style={{ maxWidth: '520px' }}>
         <button type="button" className="bg-pay-close" onClick={onClose} aria-label="Close payment">×</button>
         <h2 id="bg-pay-title">Buy {pack.label}</h2>
-        {isStarter && (
-          <div className="bg-subtabs bg-subtabs-2 bg-pay-methods" role="tablist" aria-label="Payment options">
-            <button type="button" role="tab" aria-selected={tab === 'qr'} onClick={() => setTab('qr')}>
-              QR Payment <span>₱100 · Manual</span>
-            </button>
-            <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
-              PayPal / Card <span>₱120 · Instant</span>
-            </button>
-          </div>
-        )}
-        {tab === 'paypal' && isStarter ? (
+        <div className="bg-subtabs bg-subtabs-2 bg-pay-methods" role="tablist" aria-label="Payment options">
+          <button type="button" role="tab" aria-selected={tab === 'qr'} onClick={() => setTab('qr')}>
+            QR Payment <span>{PESO(pack.price)} · Manual</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
+            PayPal / Card <span>{PESO(paypalPrice(pack))} · Instant</span>
+          </button>
+        </div>
+        {tab === 'paypal' ? (
           <>
-            <p className="bg-payment-price">₱120 total <span>{formatCredits(pack.credits)} Credits · Instant Automatic Top-Up</span></p>
+            <p className="bg-payment-price">{PESO(paypalPrice(pack))} total <span>{formatCredits(pack.credits)} Credits · Instant Automatic Top-Up</span></p>
             <p className="text-sm font-semibold text-accent mb-3">May +₱20 processing fee kung gusto mo ng matic at instant pasok agad ang credits.</p>
             <p className="text-soft mb-4">Pay securely with PayPal balance, Visa, Mastercard, or local GCash/Maya debit &amp; credit cards. Credits will be added instantly upon payment success.</p>
             {ppLoading && <p className="text-soft">Loading PayPal Secure Checkout…</p>}
@@ -155,7 +153,7 @@ function PayDialog({ packId, busy, error, onClose, onSubmit, onPayPalSuccess }) 
         ) : (
           <>
             <p className="bg-payment-price">{PESO(pack.price)} <span>{formatCredits(pack.credits)} Credits · No Expiration</span></p>
-            <p className="text-sm font-semibold text-accent mb-2">₱100 • Walang extra fee (Manual approval within a few minutes).</p>
+            <p className="text-sm font-semibold text-accent mb-2">Walang dagdag na fee. Manual approval pagkatapos ma-verify ang payment.</p>
             <img src="/gotyme-payment.jpeg" width="458" height="437" alt="BudgetGuard GoTyme InstaPay payment QR" className="bg-payment-qr" />
             <a href="/gotyme-payment.jpeg" download="BudgetGuard-payment-QR.jpeg" className="bg-primary-button bg-qr-download">Download QR</a>
             <ol className="bg-pay-steps">

@@ -182,7 +182,7 @@ const worker = {
       } catch(e) { return json({error:'Affiliate service is unavailable. Refresh or contact support; do not resubmit a payment.'},503); }
     }
 
-    if (pathname.startsWith('/api/subscription') || pathname.startsWith('/api/admin/payments')) {
+    if (pathname.startsWith('/api/subscription') || pathname.startsWith('/api/admin/payments') || pathname.startsWith('/api/paypal/')) {
       const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
       try {
         const isAdmin = pathname.startsWith('/api/admin/payments');
@@ -218,8 +218,9 @@ const worker = {
 
       const body = await readJson(request);
       const packId = body?.pack || body?.plan || 'starter';
-      const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter;
-      const amountPhp = pack.paypalPrice || 120;
+      if (!Object.hasOwn(CREDIT_PACKS, packId)) return json({ error: 'Invalid credit pack selected.' }, 400);
+      const pack = CREDIT_PACKS[packId];
+      const amountPhp = pack.paypalPrice || pack.price + 20;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
@@ -251,6 +252,7 @@ const worker = {
                 currency_code: 'PHP',
                 value: amountPhp.toFixed(2),
               },
+              custom_id: `${user.id}:${pack.id}`,
               description: `${pack.label} (${pack.credits} Credits)`,
             },
           ],
@@ -275,8 +277,9 @@ const worker = {
       const orderId = body?.orderId;
       const packId = body?.pack || body?.plan || 'starter';
       if (!orderId) return json({ error: 'PayPal order ID is required.' }, 400);
-      const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter;
-      const amountPhp = pack.paypalPrice || 120;
+      if (!Object.hasOwn(CREDIT_PACKS, packId)) return json({ error: 'Invalid credit pack selected.' }, 400);
+      const pack = CREDIT_PACKS[packId];
+      const amountPhp = pack.paypalPrice || pack.price + 20;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
@@ -294,7 +297,20 @@ const worker = {
         return json({ error: 'Could not connect to PayPal.' }, 502);
       }
 
-      const captureRes = await fetch(`${apiBase}/v2/checkout/orders/${orderId}/capture`, {
+      const orderRes = await fetch(`${apiBase}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {
+        headers: {
+          Authorization: `Bearer ${tokenData.access_token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const orderData = await orderRes.json().catch(() => ({}));
+      const purchaseUnit = orderData.purchase_units?.[0];
+      if (!orderRes.ok || purchaseUnit?.custom_id !== `${user.id}:${pack.id}` ||
+          purchaseUnit.amount?.currency_code !== 'PHP' || Number(purchaseUnit.amount?.value) !== amountPhp) {
+        return json({ error: 'PayPal order does not match the selected pack. Please start checkout again.' }, 400);
+      }
+
+      const captureRes = await fetch(`${apiBase}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${tokenData.access_token}`,
