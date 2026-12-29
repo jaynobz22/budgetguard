@@ -93,6 +93,11 @@ test('voice auth privacy, billing, and confirmation prompts are localized for ev
     if (locale === 'en') continue
     for (const key of [
       'Your browser’s speech service may process audio outside this app. Speak only your name/email and confirmation; never your password.',
+      'Speak naturally and say which email account to log into. Gemini will understand the request; never speak your password.',
+      'Browser speech may process audio externally. Your login request and any spoken email are sent as text to Google Gemini; never speak your password.',
+      'Understanding your login request…',
+      'Email selected. Choose the saved password for this account, then say “log me in”.',
+      'Say what you want to do and the email account to log into.',
       'Tap the mic once, say your full name, then say your email when its field activates. Type your password and say “register” or “sign up”.',
       'Name added. Now say your email.',
       'Email added. Type your password, then say “register” or “sign up”.',

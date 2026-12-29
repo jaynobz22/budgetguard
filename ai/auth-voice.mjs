@@ -10,8 +10,8 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { 'C
 export function authVoiceInput(body) {
   const stage = body?.stage
   const transcript = String(typeof body?.transcript === 'string' ? body.transcript : '').replace(/\s+/g, ' ').trim()
-  if (!['name', 'email'].includes(stage)) throw new Error('Choose a name or email field.')
-  if (transcript.length < 2 || transcript.length > 500) throw new Error('Speak a short name or email and try again.')
+  if (!['name', 'email', 'login'].includes(stage)) throw new Error('Choose a name, email, or login request.')
+  if (transcript.length < 2 || transcript.length > 500) throw new Error('Speak a short name, email, or login request and try again.')
   return { stage, transcript }
 }
 
@@ -29,6 +29,19 @@ export function authVoiceResult(payload, stage) {
       throw Object.assign(new Error('I could not confidently recognize the full name. Please repeat it or type it instead.'), { status: 422 })
     }
     return { fullName }
+  }
+
+  if (stage === 'login') {
+    if (raw?.intent !== 'login') {
+      throw Object.assign(new Error('I could not confirm that you want to log in. Please try again or use the form.'), { status: 422 })
+    }
+    const value = String(raw?.email || '').trim()
+    if (!value) return { intent: 'login', email: '' }
+    const email = value.replace(/[.,;]+$/, '').toLowerCase()
+    if (email.length > 254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)) {
+      throw Object.assign(new Error('I could not confidently recognize the requested email. Please repeat it or type it instead.'), { status: 422 })
+    }
+    return { intent: 'login', email }
   }
 
   const email = value.replace(/[.,;]+$/, '').toLowerCase()
@@ -119,7 +132,7 @@ export async function handleAuthVoiceParse(request, env, sql, callGemini) {
     }
     const response = await callGemini(env, 'auth', input)
     const parsed = authVoiceResult(response.payload, input.stage)
-    if (input.stage === 'name') return json(parsed)
+    if (input.stage !== 'email') return json(parsed)
     return json({ ...parsed, voiceTicket: await createAuthVoiceTicket(env.GEMINI_API_KEY, parsed.email) })
   } catch (error) {
     return json({ error: error.message || 'Voice AI could not complete the request. You can still type manually.' }, error.status || 503)

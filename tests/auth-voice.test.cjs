@@ -35,14 +35,6 @@ test('voice registration accepts Taglish cues and preserves non-Latin names', as
   assert.equal(parseAuthVoiceName('!!!'), null)
 })
 
-test('voice field confirmations accept natural short confirmations', async () => {
-  const { isAuthVoiceFieldConfirmation } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
-  for (const transcript of ['okay', 'yes', 'correct', 'tama', 'oo', 'sige']) {
-    assert.equal(isAuthVoiceFieldConfirmation(transcript), true)
-  }
-  assert.equal(isAuthVoiceFieldConfirmation('do that'), false)
-})
-
 test('voice authentication requires a clear spoken submit command', async () => {
   const { isAuthVoiceConfirmation } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
   assert.equal(isAuthVoiceConfirmation('Register.', 'register'), true)
@@ -54,16 +46,6 @@ test('voice authentication requires a clear spoken submit command', async () => 
   assert.equal(isAuthVoiceConfirmation('sign in', 'register'), false)
 })
 
-test('voice login recognizes natural one-phrase sign-in requests without treating unrelated speech as intent', async () => {
-  const { isAuthVoiceLoginIntent } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
-  for (const phrase of ['I login mo ako', 'i-login mo ako', 'log me in', 'log me in please', 'please log me in', 'I want to login', 'can you log me in', 'login', 'mag login ako', 'pakilogin mo ako', 'sign in']) {
-    assert.equal(isAuthVoiceLoginIntent(phrase), true, phrase)
-  }
-  for (const phrase of ['my email is maria@example.com', 'log in later', 'register']) {
-    assert.equal(isAuthVoiceLoginIntent(phrase), false, phrase)
-  }
-})
-
 test('voice AI requests send only the stage and recognized transcript', async () => {
   const { requestAuthVoiceParse } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
   const originalFetch = global.fetch
@@ -71,14 +53,34 @@ test('voice AI requests send only the stage and recognized transcript', async ()
   global.fetch = async (url, options) => {
     assert.equal(url, '/api/auth/voice-parse')
     requestBody = JSON.parse(options.body)
-    return Response.json({ fullName: 'Maria Dela Cruz' })
+    return Response.json(requestBody.stage === 'login'
+      ? { intent: 'login', email: 'maria@example.com' }
+      : { fullName: 'Maria Dela Cruz' })
   }
   try {
     assert.deepEqual(await requestAuthVoiceParse('name', 'Maria Dela Cruz'), { fullName: 'Maria Dela Cruz' })
     assert.deepEqual(requestBody, { stage: 'name', transcript: 'Maria Dela Cruz' })
+    assert.deepEqual(await requestAuthVoiceParse('login', 'i-login mo ako sa maria at example dot com'), {
+      intent: 'login', email: 'maria@example.com',
+    })
+    assert.deepEqual(requestBody, { stage: 'login', transcript: 'i-login mo ako sa maria at example dot com' })
   } finally {
     global.fetch = originalFetch
   }
+})
+
+test('voice login parser accepts a natural-language request and returns only its selected email', async () => {
+  const { authVoiceResult } = await import(pathToFileURL(path.resolve('ai/auth-voice.mjs')).href)
+  const payload = {
+    candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'login', email: 'maria@example.com', confidence: 0.99 }) }] } }],
+  }
+  assert.deepEqual(authVoiceResult(payload, 'login'), { intent: 'login', email: 'maria@example.com' })
+  await assert.rejects(
+    Promise.resolve().then(() => authVoiceResult({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'other', email: '', confidence: 0.2 }) }] } }],
+    }, 'login')),
+    error => error.status === 422,
+  )
 })
 
 test('voice AI request errors retain their HTTP status for useful retry feedback', async () => {

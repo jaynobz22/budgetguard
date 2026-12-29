@@ -2,10 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import authStore from '../lib/authStore'
 import {
   isAuthVoiceConfirmation,
-  isAuthVoiceFieldConfirmation,
-  isAuthVoiceLoginIntent,
   requestAuthVoiceParse,
 } from '../lib/auth-voice.mjs'
+import { playDetectBeep } from '../utils/feedbackSound'
 import { HelpFooter, HelpLink } from './HelpPages'
 import { useLocale } from '../lib/LocaleContext'
 
@@ -33,20 +32,25 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     voiceStepRef.current = step
     setVoiceStep(step)
   }
-  const signInWithVoice = async () => {
-    const email = String(emailRef.current?.value || form.email).trim()
+  const signInWithVoice = async (targetEmail = '') => {
+    const email = String(targetEmail || emailRef.current?.value || form.email).trim()
     const password = passwordRef.current?.value || form.password
-    voiceSessionActiveRef.current = false
-    recognitionRef.current?.stop()
     if (!email || !password) {
-      const message = t('Your browser did not fill both login fields. Choose the saved password for this site or type the email and password; Gemini never receives them.')
+      const message = t(!email
+        ? 'Say what you want to do and the email account to log into.'
+        : 'Your browser did not fill both login fields. Choose the saved password for this site or type the email and password; Gemini never receives them.')
       setError(message)
       setVoiceStatus(message)
       if (!email) emailRef.current?.focus()
-      else passwordRef.current?.focus()
+      else {
+        updateVoiceStep('login')
+        passwordRef.current?.focus()
+      }
       return
     }
 
+    voiceSessionActiveRef.current = false
+    recognitionRef.current?.stop()
     setForm(current => ({ ...current, email, password }))
     setLoading(true)
     setError('')
@@ -64,8 +68,8 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
 
   useEffect(() => {
     if (!voiceGuided) return
-    if (voiceStep === 'name' || voiceStep === 'confirm-name' || voiceStep === 'processing-name') fullNameRef.current?.focus()
-    else if (voiceStep === 'email' || voiceStep === 'confirm-email' || voiceStep === 'processing-email') emailRef.current?.focus()
+    if (voiceStep === 'name' || voiceStep === 'processing-name') fullNameRef.current?.focus()
+    else if (voiceStep === 'email' || voiceStep === 'processing-email') emailRef.current?.focus()
     else passwordRef.current?.focus()
   }, [voiceGuided, voiceStep])
 
@@ -140,29 +144,48 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
       updateVoiceStep(`processing-${stage}`)
       setVoiceProcessing(true)
       setError('')
-      setVoiceStatus(t(stage === 'name' ? 'Understanding your name…' : 'Understanding your email…'))
+      setVoiceStatus(t(stage === 'name'
+        ? 'Understanding your name…'
+        : stage === 'login'
+          ? 'Understanding your login request…'
+          : 'Understanding your email…'))
       try {
         const parsed = await requestAuthVoiceParse(stage, transcript)
+        playDetectBeep('success')
+        if (stage === 'login') {
+          const currentEmail = String(emailRef.current?.value || form.email).trim()
+          const targetEmail = parsed.email || currentEmail
+          if (!targetEmail) {
+            updateVoiceStep('email')
+            const message = t('Say what you want to do and the email account to log into.')
+            setError(message)
+            setVoiceStatus(message)
+            return
+          }
+          if (parsed.email && parsed.email.toLowerCase() !== currentEmail.toLowerCase()) {
+            setForm(current => ({ ...current, email: parsed.email, password: '' }))
+            updateVoiceStep('login')
+            setError('')
+            setVoiceStatus(t('Email selected. Choose the saved password for this account, then say “log me in”.'))
+            return
+          }
+          setForm(current => ({ ...current, email: targetEmail }))
+          updateVoiceStep('login')
+          setError('')
+          await signInWithVoice(targetEmail)
+          return
+        }
+
         if (stage === 'name') {
           setForm(current => ({ ...current, fullName: parsed.fullName }))
           setVoiceTicket('')
-          if (mode === 'register') {
-            updateVoiceStep('email')
-            setVoiceStatus(t('Name added. Now say your email.'))
-          } else {
-            updateVoiceStep('confirm-name')
-            setVoiceStatus(`${t('I heard your name. Check the Full Name field, then say “okay” or repeat your name.')} ${t('Tap the green mic to speak')}`)
-          }
+          updateVoiceStep('email')
+          setVoiceStatus(t('Name added. Now say your email.'))
         } else {
           setForm(current => ({ ...current, email: parsed.email }))
           setVoiceTicket(parsed.voiceTicket || '')
-          if (mode === 'register') {
-            updateVoiceStep('register')
-            setVoiceStatus(t('Email added. Type your password, then say “register” or “sign up”.'))
-          } else {
-            updateVoiceStep('confirm-email')
-            setVoiceStatus(`${t('I heard your email. Check the Email field, then say “okay” or repeat your email.')} ${t('Tap the green mic to speak')}`)
-          }
+          updateVoiceStep('register')
+          setVoiceStatus(t('Email added. Type your password, then say “register” or “sign up”.'))
         }
       } catch (error) {
         updateVoiceStep(stage)
@@ -186,61 +209,36 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         .trim()
       const activeStep = voiceStepRef.current
 
-      if (mode === 'login' && isAuthVoiceLoginIntent(transcript)) {
-        void signInWithVoice()
-        return
-      }
-
-      if (activeStep === 'confirm-name' || activeStep === 'confirm-email') {
-        if (isAuthVoiceFieldConfirmation(transcript)) {
-          setError('')
-          if (activeStep === 'confirm-name') {
-            updateVoiceStep('email')
-            setVoiceStatus(`${t('Name confirmed. Now say your email.')} ${t('Tap the green mic to speak')}`)
-          } else {
-            const submitStep = mode === 'register' ? 'register' : 'login'
-            updateVoiceStep(submitStep)
-            setVoiceStatus(t(mode === 'register'
-              ? 'Email confirmed. Type your password, then say “register”.'
-              : 'Email confirmed. Type your password, then say “login”.'))
-            recognition.stop()
-          }
-          return
-        }
-
-        void processWithAi(activeStep === 'confirm-name' ? 'name' : 'email', transcript)
-        return
-      }
-
       if (activeStep === 'name') {
         void processWithAi('name', transcript)
         return
       }
 
       if (activeStep === 'email') {
-        void processWithAi('email', transcript)
+        void processWithAi(mode === 'login' ? 'login' : 'email', transcript)
         return
       }
 
-      if (activeStep === 'register' || activeStep === 'login') {
-        if (mode === 'login' && isAuthVoiceLoginIntent(transcript)) {
-          void signInWithVoice()
-        } else if (isAuthVoiceConfirmation(transcript, mode)) {
+      if (activeStep === 'register') {
+        if (isAuthVoiceConfirmation(transcript, 'register')) {
           setVoiceStatus(t('Voice confirmed. Submitting…'))
           formRef.current?.requestSubmit()
         } else {
-          const message = t(mode === 'register'
-            ? 'Email added. Type your password, then say “register” or “sign up”.'
-            : 'Say “login” to sign in.')
+          const message = t('Email added. Type your password, then say “register” or “sign up”.')
           setError(message)
           setVoiceStatus(message)
         }
+        return
+      }
+
+      if (activeStep === 'login') {
+        void processWithAi('login', transcript)
       }
     }
 
     recognition.onerror = event => {
       if (event.error === 'aborted') return
-      if (mode === 'register' && event.error === 'no-speech') return
+      if (event.error === 'no-speech') return
       voiceSessionActiveRef.current = false
       const message = t(event.error === 'not-allowed'
         ? 'Microphone access was denied. You can still type manually.'
@@ -251,7 +249,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return
       setVoiceListening(false)
-      if (voiceSessionActiveRef.current && mode === 'register') {
+      if (voiceSessionActiveRef.current && (mode === 'register' || mode === 'login')) {
         try {
           recognition.start()
           setVoiceListening(true)
@@ -356,7 +354,9 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
 
         <section className="mb-5 rounded-xl border border-edge bg-inset p-3" aria-label={t('Voice sign-up and login')}>
           <p className="text-sm font-semibold text-accent-bright">
-            {t(mode === 'register' ? 'Tap the mic once, say your full name, then say your email when its field activates. Type your password and say “register” or “sign up”.' : 'Say “log me in” to use your browser-filled login, or speak your email address.')}
+            {t(mode === 'register'
+              ? 'Tap the mic once, say your full name, then say your email when its field activates. Type your password and say “register” or “sign up”.'
+              : 'Speak naturally and say which email account to log into. Gemini will understand the request; never speak your password.')}
           </p>
           <div className="bg-mic-wrap py-2">
             <button
@@ -386,7 +386,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
           </div>
           <p className="m-0 text-xs text-soft">{t(mode === 'register'
             ? 'During voice signup, recognized name/email text is sent to Google Gemini; your browser may process audio externally. Never speak your password.'
-            : 'Your browser’s speech service may process audio outside this app. Speak only your email and confirmation; never your password.')}</p>
+            : 'Browser speech may process audio externally. Your login request and any spoken email are sent as text to Google Gemini; never speak your password.')}</p>
           {mode === 'register' && (
             <p className="mt-2 text-xs text-soft">{t('Voice signup uses 1 of the 25 Free Credits after successful registration; manual signup keeps all 25.')}</p>
           )}
@@ -403,8 +403,8 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                   required
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  aria-current={voiceGuided && (voiceStep === 'name' || voiceStep === 'confirm-name' || voiceStep === 'processing-name') ? 'step' : undefined}
-                  className={`w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent ${voiceGuided && (voiceStep === 'name' || voiceStep === 'confirm-name' || voiceStep === 'processing-name') ? 'ring-2 ring-accent' : ''}`}
+                  aria-current={voiceGuided && (voiceStep === 'name' || voiceStep === 'processing-name') ? 'step' : undefined}
+                  className={`w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent ${voiceGuided && (voiceStep === 'name' || voiceStep === 'processing-name') ? 'ring-2 ring-accent' : ''}`}
                   placeholder={t('Enter your full name')}
                 />
               </div>
@@ -419,8 +419,8 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                     setForm({ ...form, email: e.target.value })
                     setVoiceTicket('')
                   }}
-                  aria-current={voiceGuided && (voiceStep === 'email' || voiceStep === 'confirm-email' || voiceStep === 'processing-email') ? 'step' : undefined}
-                  className={`w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent ${voiceGuided && (voiceStep === 'email' || voiceStep === 'confirm-email' || voiceStep === 'processing-email') ? 'ring-2 ring-accent' : ''}`}
+                  aria-current={voiceGuided && (voiceStep === 'email' || voiceStep === 'processing-email') ? 'step' : undefined}
+                  className={`w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent ${voiceGuided && (voiceStep === 'email' || voiceStep === 'processing-email') ? 'ring-2 ring-accent' : ''}`}
                   placeholder="email@example.com"
                 />
               </div>
@@ -449,7 +449,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
             <>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">{t('Email')}</label>
-                <input ref={emailRef} name="email" type="email" autoComplete="username" required value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setVoiceTicket('') }} aria-current={voiceGuided && (voiceStep === 'email' || voiceStep === 'confirm-email') ? 'step' : undefined} className={`w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent ${voiceGuided && (voiceStep === 'email' || voiceStep === 'confirm-email') ? 'ring-2 ring-accent' : ''}`} placeholder="email@example.com" />
+                <input ref={emailRef} name="email" type="email" autoComplete="username" required value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setVoiceTicket('') }} aria-current={voiceGuided && (voiceStep === 'email' || voiceStep === 'processing-email') ? 'step' : undefined} className={`w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent ${voiceGuided && (voiceStep === 'email' || voiceStep === 'processing-email') ? 'ring-2 ring-accent' : ''}`} placeholder="email@example.com" />
               </div>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">{t('Password')}</label>

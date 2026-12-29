@@ -89,6 +89,22 @@ test('public voice parsing returns a signed email ticket and successful voice si
   assert.equal(registered.status, 200, JSON.stringify(registered));
   assert.equal(registered.data.user.credits, 24);
 });
+test('natural voice login requests let Gemini select the email without returning credentials', async () => {
+  mock({ intent: 'login', email: 'maria@example.com', confidence: 0.99 });
+  const parsed = await call('/api/auth/voice-parse', {
+    method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.43' },
+    body: { stage: 'login', transcript: 'i-login mo ako sa account na maria at example dot com' },
+  });
+  assert.equal(parsed.status, 200, JSON.stringify(parsed));
+  assert.deepEqual(parsed.data, { intent: 'login', email: 'maria@example.com' });
+
+  mock({ intent: 'other', email: '', confidence: 0.2 });
+  const unrelated = await call('/api/auth/voice-parse', {
+    method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.44' },
+    body: { stage: 'login', transcript: 'what is the weather today' },
+  });
+  assert.equal(unrelated.status, 422);
+});
 test('public voice parsing enforces its per-IP attempt limit and validates Gemini confidence', async () => {
   mock({ value: 'Maria Dela Cruz', confidence: 0.99 });
   const ip = '198.51.100.41';

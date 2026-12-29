@@ -31,11 +31,25 @@ const authSchema = {
   type: 'OBJECT', required: ['value', 'confidence'],
   properties: { value: { type: 'STRING' }, confidence: { type: 'NUMBER' } },
 };
+const authLoginSchema = {
+  type: 'OBJECT', required: ['intent', 'email', 'confidence'],
+  properties: {
+    intent: { type: 'STRING', enum: ['login', 'other'] },
+    email: { type: 'STRING' },
+    confidence: { type: 'NUMBER' },
+  },
+};
 
 function bodyFor(kind, input) {
+  if (kind === 'auth' && input.stage === 'login') return {
+    contents: [{ role: 'user', parts: [{ text:
+      `Interpret this browser speech-recognition transcript from a login screen. Understand natural Tagalog, Taglish, Bisaya/Cebuano, English, or mixed phrasing; do not require a fixed command. Decide whether the user is asking to log into an account. They may speak the target email in the same sentence, for example "i-login mo ako sa account na maria at gmail dot com". Return intent "login" only when the transcript clearly requests sign-in or is a clearly dictated email on this login screen. Extract only the requested email, converting spoken "at" to @ and "dot" to ., joining clearly spelled letters, and omitting obvious dictation filler. If the user asks to log in without naming an email, return an empty email so the browser-filled email can be used. Do not invent or guess an email. For unrelated or unclear speech, return intent "other" and confidence below 0.7. Never request or return a password; the password stays in the browser form.\nTranscript: ${input.transcript}`,
+    }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: authLoginSchema, temperature: 0 },
+  };
   if (kind === 'auth') return {
     contents: [{ role: 'user', parts: [{ text:
-      `Interpret a browser speech-recognition transcript for a voice registration field. The field is "${input.stage}". Return only the value the user actually spoke, preserving the original name and script for a name. For email, convert spoken "at" to @ and "dot" to ., join clearly spelled letters, and remove only obvious dictation filler. Do not invent missing letters, a name, or an email domain. If uncertain, return confidence below 0.7. The user's password is never part of this request.\nTranscript: ${input.transcript}`,
+      `Interpret a browser speech-recognition transcript for a voice registration field. The field is "${input.stage}". Return only the value the user actually spoke, preserving the original name and script for a name. For email, convert spoken "at" to @ and "dot" to ., join clearly spelled letters, and remove only obvious dictation filler. Do not invent missing letters, a name, or an email domain. If uncertain, return confidence below 0.7. Never request or return a password; the password stays in the browser form.\nTranscript: ${input.transcript}`,
     }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: authSchema, temperature: 0 },
   };

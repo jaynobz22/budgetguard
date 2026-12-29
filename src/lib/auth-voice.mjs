@@ -54,15 +54,6 @@ export function parseAuthVoiceDetails(transcript, includeName) {
   return { fullName, email }
 }
 
-export function isAuthVoiceFieldConfirmation(transcript) {
-  const confirmation = String(transcript || '')
-    .toLowerCase()
-    .replace(/[.!?,;:'"“”]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return ['ok', 'okay', 'yes', 'yeah', 'yep', 'correct', 'tama', 'oo', 'sige', 'tama na', 'thats right', 'that is right'].includes(confirmation)
-}
-
 export async function requestAuthVoiceParse(stage, transcript) {
   let response
   try {
@@ -95,21 +86,4 @@ export function isAuthVoiceConfirmation(transcript, mode) {
     ? ['register', 'register now', 'register na', 'create account', 'sign up', 'sign-up', 'signup', 'sign me up']
     : ['login', 'log in', 'sign in']
   return commands.includes(command)
-}
-
-export function isAuthVoiceLoginIntent(transcript) {
-  const command = String(transcript || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[-_]/g, ' ')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-  return /^(?:please\s+)?(?:i\s+)?(?:log\s*in|login)(?:\s+(?:me(?:\s+in)?|mo\s+ako|ako))?(?:\s+please)?$/.test(command)
-    || /^(?:i\s+want\s+to\s+)?(?:log\s*in|login)(?:\s+me(?:\s+in)?)?(?:\s+please)?$/.test(command)
-    || /^(?:please\s+)?(?:log\s+me\s+in|sign\s+in|sign\s+me\s+in)(?:\s+please)?$/.test(command)
-    || /^(?:can|could)\s+you\s+(?:log\s*in|login|log\s+me\s+in|sign\s+me\s+in)(?:\s+please)?$/.test(command)
-    || /^(?:please\s+)?mag\s+(?:log\s*in|login)(?:\s+ako)?(?:\s+please)?$/.test(command)
-    || /^pakilogin(?:\s+mo)?(?:\s+ako)?(?:\s+please)?$/.test(command)
 }

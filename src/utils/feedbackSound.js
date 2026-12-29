@@ -28,7 +28,7 @@ const TONES = {
 
 export function playDetectBeep(type = 'success') {
   // Respect the user's sound setting
-  if (localStorage.getItem('budgetGuard_soundEnabled') === 'false') return
+  try { if (localStorage.getItem('budgetGuard_soundEnabled') === 'false') return } catch { /* Storage restrictions should not block feedback audio. */ }
   const tone = TONES[type] || TONES.success
   // Several items heard in one breath give one beep, not a stack of them
   const now = Date.now()
