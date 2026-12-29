@@ -7,6 +7,12 @@ export const PAYMENT_COUNTRIES = Object.freeze([
   Object.freeze({ id: 'SA', label: 'Saudi Arabia', currency: 'SAR', checkout: true }),
   Object.freeze({ id: 'AE', label: 'United Arab Emirates', currency: 'AED', checkout: true }),
   Object.freeze({ id: 'EG', label: 'Egypt', currency: 'EGP', checkout: true }),
+  Object.freeze({ id: 'IN', label: 'India', currency: 'INR', checkout: true }),
+  Object.freeze({ id: 'ID', label: 'Indonesia', currency: 'IDR', checkout: true }),
+  Object.freeze({ id: 'TH', label: 'Thailand', currency: 'THB', checkout: true }),
+  Object.freeze({ id: 'JP', label: 'Japan', currency: 'JPY', checkout: true }),
+  Object.freeze({ id: 'CN', label: 'China', currency: 'CNY', checkout: true }),
+  Object.freeze({ id: 'VN', label: 'Vietnam', currency: 'VND', checkout: true }),
 ])
 
 export function paymentCountry(country) {

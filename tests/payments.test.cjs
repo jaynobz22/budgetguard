@@ -77,25 +77,40 @@ test('international PayPal fees are grossed up at 4.40% plus a USD 0.30 fixed fe
  assert.ok(((charge-0.01)*(1-0.044)-0.30)*58<500);
  assert.equal(international.checkoutCountry('RU'),false);
  assert.equal(international.checkoutCountry('US'),true);
+ for(const [country,currency] of [['IN','INR'],['ID','IDR'],['TH','THB'],['JP','JPY'],['CN','CNY'],['VN','VND']]){
+  assert.equal(international.paymentCountry(country).currency,currency);
+  assert.equal(international.checkoutCountry(country),true);
+ }
 });
 test('international pricing endpoint returns USD PayPal charges and local estimates; Russia is blocked',async()=>{
  const originalFetch=globalThis.fetch;
  globalThis.fetch=async url=>{
   assert.equal(String(url),'https://open.er-api.com/v6/latest/USD');
   return new Response(JSON.stringify({
-   result:'success',base_code:'USD',rates:{PHP:58,EUR:0.92},
+   result:'success',base_code:'USD',rates:{PHP:58,EUR:0.92,INR:83.1,IDR:15500,THB:35.2,JPY:149.2,CNY:7.1,VND:24500},
    time_last_update_unix:Math.floor(Date.now()/1000),
   }),{status:200});
  };
  let result;
+ const countries=[['IN','INR'],['ID','IDR'],['TH','THB'],['JP','JPY'],['CN','CNY'],['VN','VND']];
+ const countryPrices=[];
  try {
   result=await call('/api/paypal/pricing?country=ES');
+  for(const [country] of countries){
+   countryPrices.push(await call(`/api/paypal/pricing?country=${country}`));
+  }
  } finally { globalThis.fetch=originalFetch; }
  assert.equal(result.status,200);
  assert.equal(result.data.chargeCurrency,'USD');
  assert.equal(result.data.currency,'EUR');
  assert.equal(result.data.prices.negosyo.amount,9.34);
  assert.equal(result.data.prices.negosyo.localEstimate,9.34*0.92);
+ for(const [index,[country,currency]] of countries.entries()){
+  const pricing=countryPrices[index];
+  assert.equal(pricing.status,200);
+  assert.equal(pricing.data.currency,currency);
+  assert.equal(pricing.data.prices.negosyo.amount,9.34);
+ }
  assert.equal((await call('/api/paypal/pricing?country=RU')).status,403);
 });
 test('PayPal order creation uses the exact domestic PHP charge for each pack',async()=>{

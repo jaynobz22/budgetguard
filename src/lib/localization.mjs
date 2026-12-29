@@ -975,8 +975,6 @@ export function formatCurrency(value, currency, locale) {
   return new Intl.NumberFormat(intlLocale(locale), {
     style: 'currency',
     currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
   }).format(Number(value) || 0)
 }
 

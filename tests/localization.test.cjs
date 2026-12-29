@@ -21,6 +21,18 @@ test('country selection controls currency and disables checkout for Russia only'
   assert.equal(localization.currencyForCountry('PH'), 'PHP')
   assert.equal(localization.currencyForCountry('FR'), 'EUR')
   assert.equal(localization.currencyForCountry('RU'), 'RUB')
+  assert.equal(localization.formatCurrency(1250, 'JPY', 'en'), '¥1,250')
+  for (const [country, currency] of [
+    ['IN', 'INR'],
+    ['ID', 'IDR'],
+    ['TH', 'THB'],
+    ['JP', 'JPY'],
+    ['CN', 'CNY'],
+    ['VN', 'VND'],
+  ]) {
+    assert.equal(localization.currencyForCountry(country), currency)
+    assert.equal(localization.countrySupportsCheckout(country), true)
+  }
   assert.equal(localization.countrySupportsCheckout('RU'), false)
   assert.equal(localization.countrySupportsCheckout('US'), true)
   assert.equal(localization.countrySupportsCheckout('XX'), false)
