@@ -1,5 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import authStore from '../lib/authStore'
+import { isAuthVoiceConfirmation, parseAuthVoiceDetails } from '../lib/auth-voice.mjs'
 import { HelpFooter, HelpLink } from './HelpPages'
 import { useLocale } from '../lib/LocaleContext'
 
@@ -10,6 +11,120 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceStatus, setVoiceStatus] = useState('')
+  const formRef = useRef(null)
+  const recognitionRef = useRef(null)
+  const voiceDetailsReady = mode === 'register'
+    ? Boolean(form.fullName.trim() && form.email.trim())
+    : Boolean(form.email.trim())
+
+  useEffect(() => {
+    const stopWhenHidden = () => {
+      if (document.hidden) recognitionRef.current?.abort()
+    }
+    document.addEventListener('visibilitychange', stopWhenHidden)
+    return () => {
+      document.removeEventListener('visibilitychange', stopWhenHidden)
+      const recognition = recognitionRef.current
+      recognitionRef.current = null
+      if (recognition) {
+        recognition.onresult = null
+        recognition.onerror = null
+        recognition.onend = null
+        recognition.abort()
+      }
+    }
+  }, [])
+
+  const startVoice = () => {
+    if (loading) return
+    if (voiceListening) {
+      recognitionRef.current?.stop()
+      return
+    }
+
+    if (voiceDetailsReady && !form.password) {
+      setVoiceStatus(t('Type your password manually before voice confirmation.'))
+      return
+    }
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!Recognition) {
+      setVoiceStatus(t('Voice recognition is unavailable. You can still type manually.'))
+      return
+    }
+
+    const phase = voiceDetailsReady ? 'confirmation' : 'details'
+    const recognition = new Recognition()
+    recognition.lang = document.documentElement.lang || 'en-PH'
+    recognition.continuous = false
+    recognition.interimResults = false
+    recognitionRef.current = recognition
+    setVoiceListening(true)
+    setError('')
+    setVoiceStatus(t(phase === 'confirmation' ? 'Listening for confirmation…' : 'Listening…'))
+
+    recognition.onresult = event => {
+      const transcript = Array.from(event.results)
+        .map(result => result[0]?.transcript || '')
+        .join(' ')
+        .trim()
+
+      if (phase === 'confirmation') {
+        if (isAuthVoiceConfirmation(transcript, mode)) {
+          setVoiceStatus(t('Voice confirmed. Submitting…'))
+          formRef.current?.requestSubmit()
+        } else {
+          const message = t(mode === 'register' ? 'Say “register” to create the account.' : 'Say “login” to sign in.')
+          setError(message)
+          setVoiceStatus(message)
+        }
+        return
+      }
+
+      const details = parseAuthVoiceDetails(transcript, mode === 'register')
+      if (!details?.email || (mode === 'register' && !details.fullName)) {
+        const message = t('I could not recognize the required details. Try again or type them below.')
+        setError(message)
+        setVoiceStatus(message)
+        return
+      }
+
+      setForm(current => ({
+        ...current,
+        ...(mode === 'register' ? { fullName: details.fullName } : {}),
+        email: details.email,
+      }))
+      setError('')
+      setVoiceStatus(t(mode === 'register'
+        ? 'Review your details, type your password, then tap the mic and say “register”.'
+        : 'Review the email, type your password, then tap the mic and say “login”.'))
+    }
+
+    recognition.onerror = event => {
+      if (event.error === 'aborted') return
+      const message = t(event.error === 'not-allowed'
+        ? 'Microphone access was denied. You can still type manually.'
+        : 'Voice recognition is unavailable. You can still type manually.')
+      setError(message)
+      setVoiceStatus(message)
+    }
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null
+        setVoiceListening(false)
+      }
+    }
+
+    try {
+      recognition.start()
+    } catch {
+      recognitionRef.current = null
+      setVoiceListening(false)
+      setVoiceStatus(t('Voice recognition is unavailable. You can still type manually.'))
+    }
+  }
 
   const passwordToggle = (
     <button
@@ -64,7 +179,13 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         </div>
         <button
           type="button"
-          onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+          onClick={() => {
+            recognitionRef.current?.abort()
+            setVoiceListening(false)
+            setVoiceStatus('')
+            setError('')
+            setMode(mode === 'login' ? 'register' : 'login')
+          }}
           className="px-2.5 py-1.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs font-semibold"
         >
           {t(mode === 'login' ? 'Register' : 'Login')}
@@ -77,13 +198,47 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         </h2>
         {error && <p className="text-sm text-danger mb-2">{error}</p>}
 
-        <form onSubmit={handleSubmit} className="space-y-3 min-w-0">
+        <section className="mb-5 rounded-xl border border-edge bg-inset p-3" aria-label={t('Voice sign-up and login')}>
+          <p className="text-sm font-semibold text-accent-bright">
+            {t(mode === 'register' ? 'Speak your full name and email address, using “at” and “dot” for the email.' : 'Speak your email address, using “at” and “dot” if needed.')}
+          </p>
+          <div className="bg-mic-wrap py-2">
+            <button
+              type="button"
+              className={`bg-mic ${voiceListening ? 'is-recording' : 'is-ready'}`}
+              aria-pressed={voiceListening}
+              aria-label={t(voiceListening ? 'Listening…' : 'Tap the green mic to speak')}
+              disabled={loading}
+              onClick={startVoice}
+            >
+              <span className="bg-mic-ring" aria-hidden="true" />
+              <span className="bg-mic-ring bg-mic-ring-late" aria-hidden="true" />
+              <span className="bg-mic-core">
+                {voiceListening ? (
+                  <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" />
+                    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7" />
+                  </svg>
+                )}
+              </span>
+            </button>
+            <p className="bg-mic-label" aria-live="polite">
+              {voiceStatus || t(voiceListening ? 'Listening…' : 'Tap the green mic to speak')}
+            </p>
+          </div>
+          <p className="m-0 text-xs text-soft">{t('Your browser’s speech service may process audio outside this app. Speak only your name/email and confirmation; never your password.')}</p>
+        </section>
+
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-3 min-w-0">
           {mode === 'register' && (
             <>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">{t('Full Name')}</label>
                 <input
                   type="text"
+                  required
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                   className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
@@ -94,6 +249,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                 <label className="block text-xs text-accent-bright mb-1">{t('Email')}</label>
                 <input
                   type="email"
+                  required
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
@@ -105,6 +261,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    required
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
@@ -123,12 +280,12 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
             <>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">{t('Email')}</label>
-                <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder="email@example.com" />
+                <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder="email@example.com" />
               </div>
               <div>
                 <label className="block text-xs text-accent-bright mb-1">{t('Password')}</label>
                 <div className="relative">
-                  <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder={t('Enter your password')} aria-label={t('Password')} autoComplete="current-password" />
+                  <input type={showPassword ? 'text' : 'password'} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder={t('Enter your password')} aria-label={t('Password')} autoComplete="current-password" />
                   {passwordToggle}
                 </div>
               </div>

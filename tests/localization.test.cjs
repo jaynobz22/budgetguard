@@ -85,3 +85,18 @@ test('FAQ and Guide checkout guidance is translated for every supported language
     assert.notEqual(localization.translate(locale, paymentGuidance), paymentGuidance)
   }
 })
+
+test('voice auth privacy and confirmation prompts are localized for every supported language', async () => {
+  const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
+  const locales = ['taglish', 'en', 'es', 'fr', 'ar', 'hi', 'id', 'th', 'ja', 'zh', 'vi']
+  for (const locale of locales) {
+    if (locale === 'en') continue
+    for (const key of [
+      'Your browser’s speech service may process audio outside this app. Speak only your name/email and confirmation; never your password.',
+      'Review your details, type your password, then tap the mic and say “register”.',
+      'Say “login” to sign in.',
+    ]) {
+      assert.notEqual(localization.translate(locale, key), key)
+    }
+  }
+})
