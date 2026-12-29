@@ -6,6 +6,7 @@ import {
   countryForLocale,
   currencyForCountry,
   formatCurrency,
+  intlLocale,
   readPreferences,
   translate,
 } from './localization.mjs'
@@ -23,7 +24,7 @@ export function LocaleProvider({ children }) {
     } catch (error) {
       console.warn('Could not persist language and country preferences.', error)
     }
-    document.documentElement.lang = preferences.locale === 'taglish' ? 'en-PH' : preferences.locale
+    document.documentElement.lang = intlLocale(preferences.locale)
     document.documentElement.dir = preferences.locale === 'ar' ? 'rtl' : 'ltr'
   }, [preferences])
 
@@ -33,7 +34,11 @@ export function LocaleProvider({ children }) {
     checkoutAvailable: countrySupportsCheckout(preferences.country),
     locales: LOCALES,
     countries: COUNTRIES,
-    setLocale: locale => setPreferences(current => ({ ...current, locale, country: countryForLocale(locale) })),
+    setLocale: locale => setPreferences(current => ({
+      ...current,
+      locale,
+      country: countryForLocale(locale, current.country),
+    })),
     setCountry: country => setPreferences(current => ({ ...current, country })),
     t: key => translate(preferences.locale, key),
     formatCurrency: amount => formatCurrency(amount, currencyForCountry(preferences.country), preferences.locale),

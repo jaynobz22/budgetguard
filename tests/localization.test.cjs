@@ -12,6 +12,8 @@ test('locale settings default safely and only restore supported languages and co
   assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
   memory.value = JSON.stringify({ locale: 'es', country: 'JP' })
   assert.deepEqual(localization.readPreferences(memory), { locale: 'es', country: 'JP' })
+  memory.value = JSON.stringify({ locale: 'hi', country: 'IN' })
+  assert.deepEqual(localization.readPreferences(memory), { locale: 'hi', country: 'IN' })
   memory.value = JSON.stringify({ locale: 'ru', country: 'RU' })
   assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
   memory.value = JSON.stringify({ locale: 'unsupported', country: 'XX' })
@@ -22,17 +24,32 @@ test('country selection controls currency and disables checkout for Russia only'
   const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
   assert.equal(localization.countryForLocale('taglish'), 'PH')
   assert.equal(localization.countryForLocale('en'), 'US')
+  assert.equal(localization.countryForLocale('en', 'PH'), 'PH')
+  assert.equal(localization.countryForLocale('en', 'US'), 'US')
   assert.equal(localization.countryForLocale('unsupported'), 'US')
   assert.equal(localization.countryForLocale('es'), 'ES')
   assert.equal(localization.countryForLocale('fr'), 'FR')
   assert.equal(localization.countryForLocale('ar'), 'SA')
+  for (const [locale, country, intlTag] of [
+    ['hi', 'IN', 'hi-IN'],
+    ['id', 'ID', 'id-ID'],
+    ['th', 'TH', 'th-TH'],
+    ['ja', 'JP', 'ja-JP'],
+    ['zh', 'CN', 'zh-CN'],
+    ['vi', 'VN', 'vi-VN'],
+  ]) {
+    assert.equal(localization.countryForLocale(locale), country)
+    assert.equal(localization.intlLocale(locale), intlTag)
+    assert.equal(localization.LOCALES.some(item => item.id === locale), true)
+  }
   assert.equal(localization.currencyForCountry('PH'), 'PHP')
   assert.equal(localization.currencyForCountry('FR'), 'EUR')
   assert.equal(localization.LOCALES.some(locale => locale.id === 'ru'), false)
   assert.equal(localization.COUNTRIES.some(country => country.id === 'RU'), false)
-  assert.equal(localization.currencySymbol('USD'), '$')
-  assert.equal(localization.currencySymbol('PHP'), '₱')
-  assert.equal(localization.currencySymbol('CNY'), 'CN¥')
+  assert.deepEqual(
+    localization.COUNTRIES.map(country => country.id),
+    ['PH', 'US', 'ES', 'FR', 'SA', 'AE', 'EG', 'IN', 'ID', 'TH', 'JP', 'CN', 'VN'],
+  )
   assert.equal(localization.formatCurrency(1250, 'JPY', 'en'), '¥1,250')
   for (const [country, currency] of [
     ['IN', 'INR'],
@@ -56,7 +73,7 @@ test('FAQ and Guide checkout guidance is translated for every supported language
   const faqQuestion = 'How do I buy credits?'
   const guideIntro = 'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.'
   const paymentGuidance = 'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.'
-  for (const locale of ['taglish', 'ru', 'es', 'fr', 'ar']) {
+  for (const locale of ['taglish', 'ru', 'es', 'fr', 'ar', 'hi', 'id', 'th', 'ja', 'zh', 'vi']) {
     assert.notEqual(localization.translate(locale, faqQuestion), faqQuestion)
     assert.notEqual(localization.translate(locale, guideIntro), guideIntro)
     assert.notEqual(localization.translate(locale, paymentGuidance), paymentGuidance)

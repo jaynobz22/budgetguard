@@ -6,6 +6,12 @@ export const LOCALES = Object.freeze([
   { id: 'es', label: 'Español' },
   { id: 'fr', label: 'Français' },
   { id: 'ar', label: 'العربية' },
+  { id: 'hi', label: 'हिन्दी' },
+  { id: 'id', label: 'Bahasa Indonesia' },
+  { id: 'th', label: 'ไทย' },
+  { id: 'ja', label: '日本語' },
+  { id: 'zh', label: '简体中文' },
+  { id: 'vi', label: 'Tiếng Việt' },
 ])
 
 export const COUNTRIES = Object.freeze(PAYMENT_COUNTRIES.filter(country => country.id !== 'RU'))
@@ -18,6 +24,12 @@ const localeTags = Object.freeze({
   es: 'es-ES',
   fr: 'fr-FR',
   ar: 'ar',
+  hi: 'hi-IN',
+  id: 'id-ID',
+  th: 'th-TH',
+  ja: 'ja-JP',
+  zh: 'zh-CN',
+  vi: 'vi-VN',
 })
 const defaultCountryByLocale = Object.freeze({
   taglish: 'PH',
@@ -25,6 +37,12 @@ const defaultCountryByLocale = Object.freeze({
   es: 'ES',
   fr: 'FR',
   ar: 'SA',
+  hi: 'IN',
+  id: 'ID',
+  th: 'TH',
+  ja: 'JP',
+  zh: 'CN',
+  vi: 'VN',
 })
 
 const messages = Object.freeze({
@@ -942,6 +960,117 @@ const screenMessages = Object.freeze({
   },
 })
 
+const additionalMessages = Object.freeze({
+  hi: {
+    'Language': 'भाषा', 'Country': 'देश', 'Home': 'होम', 'Guide': 'गाइड', 'FAQ': 'अक्सर पूछे जाने वाले प्रश्न',
+    'Legal': 'कानूनी', 'Create Account': 'खाता बनाएँ', 'Login': 'लॉग इन', 'Cart': 'कार्ट', 'Scan': 'स्कैन',
+    'Prices': 'कीमतें', 'Account': 'खाता', 'Your Smart Shopping & Business Buddy': 'आपका स्मार्ट खरीदारी और व्यवसाय साथी',
+    'Level Up Your Shopping Experience': 'अपनी खरीदारी को बेहतर बनाएँ', 'A smarter cart. A happier grocery trip.': 'स्मार्ट कार्ट, बेहतर किराना खरीदारी।',
+    'Take Full Control of Your Shopping Budget': 'अपने खरीदारी बजट पर पूरा नियंत्रण रखें', 'Track every peso as you shop.': 'खरीदारी के दौरान हर खर्च पर नज़र रखें।',
+    'Know Your Total Before You Pay': 'भुगतान से पहले कुल राशि जानें', 'Walk up to the checkout with confidence.': 'आत्मविश्वास से भुगतान करें।',
+    'SHOP SMART. STAY IN CONTROL.': 'समझदारी से खरीदें। नियंत्रण बनाए रखें।', 'Pause slideshow': 'स्लाइडशो रोकें',
+    'Play slideshow': 'स्लाइडशो चलाएँ', 'New: 25 Free Credits · No Expiration': 'नया: 25 मुफ़्त क्रेडिट · कभी समाप्त नहीं',
+    'How to use BudgetGuard': 'BudgetGuard का उपयोग कैसे करें', 'FAQ & Plans': 'अक्सर पूछे जाने वाले प्रश्न और योजनाएँ',
+    'Legal & Support': 'कानूनी जानकारी और सहायता', 'Created by': 'निर्माता',
+    'Learn what BudgetGuard does, how to use it, and find answers to common questions.': 'जानें कि BudgetGuard क्या करता है, इसका उपयोग कैसे करें और सामान्य प्रश्नों के उत्तर पाएँ।',
+    'Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.': 'बजट के साथ खरीदारी करें, खरीद का रिकॉर्ड रखें और मुफ़्त मैन्युअल कार्ट से दुकान की बिक्री व स्टॉक संभालें।',
+    'What is BudgetGuard?': 'BudgetGuard क्या है?', 'Before checkout': 'भुगतान से पहले',
+    'How do I buy credits?': 'मैं क्रेडिट कैसे खरीदूँ?',
+    'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.': 'BudgetGuard खरीदारी और बजट का ऐप है। यह सूची बनाने, कुल खर्च का अनुमान लगाने और खरीदी गई चीज़ों का रिकॉर्ड रखने में मदद करता है। इसमें छोटी दुकानों के स्टॉक, नकद बिक्री और उधार का हिसाब रखने के वैकल्पिक टूल भी हैं।',
+    'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.': 'खाता > क्रेडिट खरीदें खोलें, पैक चुनें और अपने देश में उपलब्ध भुगतान विधि चुनें। फिलीपींस में QR भुगतान है; अन्य समर्थित देशों में PayPal का शुल्क USD में लगता है और स्थानीय मुद्रा का अनुमान दिखता है। ₱500 और ₱1,000 पैक के लिए USDT भी उपलब्ध है। रूस चुनने पर भुगतान उपलब्ध नहीं है। QR भुगतान में संदर्भ और तारीख दें; फिर मालिक सत्यापन करेगा। PayPal भुगतान सफल होने पर क्रेडिट जोड़ता है; सत्यापित क्रिप्टो अनुरोधों के लिए मालिक की मंज़ूरी चाहिए।',
+  },
+  id: {
+    'Language': 'Bahasa', 'Country': 'Negara', 'Home': 'Beranda', 'Guide': 'Panduan', 'FAQ': 'FAQ',
+    'Legal': 'Legal', 'Create Account': 'Buat Akun', 'Login': 'Masuk', 'Cart': 'Keranjang', 'Scan': 'Pindai',
+    'Prices': 'Harga', 'Account': 'Akun', 'Your Smart Shopping & Business Buddy': 'Teman Belanja dan Bisnis Cerdas Anda',
+    'Level Up Your Shopping Experience': 'Tingkatkan Pengalaman Belanja Anda', 'A smarter cart. A happier grocery trip.': 'Keranjang lebih cerdas, belanja lebih nyaman.',
+    'Take Full Control of Your Shopping Budget': 'Kendalikan Anggaran Belanja Anda', 'Track every peso as you shop.': 'Pantau setiap pengeluaran saat berbelanja.',
+    'Know Your Total Before You Pay': 'Ketahui Total Sebelum Membayar', 'Walk up to the checkout with confidence.': 'Bayar dengan lebih yakin.',
+    'SHOP SMART. STAY IN CONTROL.': 'BELANJA CERDAS. TETAP TERKENDALI.', 'Pause slideshow': 'Jeda tayangan',
+    'Play slideshow': 'Putar tayangan', 'New: 25 Free Credits · No Expiration': 'Baru: 25 Kredit Gratis · Tidak Kedaluwarsa',
+    'How to use BudgetGuard': 'Cara menggunakan BudgetGuard', 'FAQ & Plans': 'FAQ & Paket',
+    'Legal & Support': 'Informasi Hukum & Bantuan', 'Created by': 'Dibuat oleh',
+    'Learn what BudgetGuard does, how to use it, and find answers to common questions.': 'Pelajari fungsi BudgetGuard, cara menggunakannya, dan temukan jawaban atas pertanyaan umum.',
+    'Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.': 'Belanja sesuai anggaran, simpan catatan pembelian, dan kelola penjualan serta stok toko dengan input Keranjang Manual gratis.',
+    'What is BudgetGuard?': 'Apa itu BudgetGuard?', 'Before checkout': 'Sebelum membayar',
+    'How do I buy credits?': 'Bagaimana cara membeli kredit?',
+    'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.': 'BudgetGuard adalah aplikasi belanja dan anggaran untuk menyusun daftar belanja, memperkirakan total belanja, dan mencatat pembelian. Tersedia juga fitur opsional untuk stok toko kecil, penjualan tunai, dan pencatatan utang.',
+    'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.': 'Buka Akun > Beli Kredit, pilih paket, lalu gunakan metode pembayaran yang tersedia di negara Anda. Filipina mendukung pembayaran QR; negara lain yang didukung menggunakan PayPal dalam USD (dengan perkiraan mata uang lokal) atau USDT untuk paket ₱500 dan ₱1.000. Pembayaran tidak tersedia jika Rusia dipilih. Pembayaran QR memerlukan referensi dan tanggal untuk diverifikasi pemilik. Kredit PayPal ditambahkan setelah pembayaran berhasil; permintaan kripto terverifikasi menunggu persetujuan pemilik.',
+  },
+  th: {
+    'Language': 'ภาษา', 'Country': 'ประเทศ', 'Home': 'หน้าแรก', 'Guide': 'คู่มือ', 'FAQ': 'คำถามที่พบบ่อย',
+    'Legal': 'ข้อมูลกฎหมาย', 'Create Account': 'สร้างบัญชี', 'Login': 'เข้าสู่ระบบ', 'Cart': 'ตะกร้า', 'Scan': 'สแกน',
+    'Prices': 'ราคา', 'Account': 'บัญชี', 'Your Smart Shopping & Business Buddy': 'ผู้ช่วยช้อปปิ้งและธุรกิจอัจฉริยะของคุณ',
+    'Level Up Your Shopping Experience': 'ยกระดับประสบการณ์การช้อปปิ้ง', 'A smarter cart. A happier grocery trip.': 'ตะกร้าอัจฉริยะ ช้อปของชำอย่างสบายใจ',
+    'Take Full Control of Your Shopping Budget': 'ควบคุมงบช้อปปิ้งได้เต็มที่', 'Track every peso as you shop.': 'ติดตามค่าใช้จ่ายทุกครั้งที่ช้อป',
+    'Know Your Total Before You Pay': 'รู้ยอดรวมก่อนชำระเงิน', 'Walk up to the checkout with confidence.': 'ชำระเงินอย่างมั่นใจ',
+    'SHOP SMART. STAY IN CONTROL.': 'ช้อปอย่างฉลาด ควบคุมค่าใช้จ่าย', 'Pause slideshow': 'หยุดสไลด์',
+    'Play slideshow': 'เล่นสไลด์', 'New: 25 Free Credits · No Expiration': 'ใหม่: เครดิตฟรี 25 เครดิต · ไม่มีวันหมดอายุ',
+    'How to use BudgetGuard': 'วิธีใช้ BudgetGuard', 'FAQ & Plans': 'คำถามที่พบบ่อยและแพ็กเกจ',
+    'Legal & Support': 'กฎหมายและการสนับสนุน', 'Created by': 'สร้างโดย',
+    'Learn what BudgetGuard does, how to use it, and find answers to common questions.': 'เรียนรู้ว่า BudgetGuard ทำอะไร ใช้อย่างไร และค้นหาคำตอบสำหรับคำถามที่พบบ่อย',
+    'Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.': 'ช้อปตามงบ บันทึกการซื้อ และจัดการยอดขายกับสต็อกร้านค้าด้วยการเพิ่มสินค้าในตะกร้าแบบ Manual ฟรี',
+    'What is BudgetGuard?': 'BudgetGuard คืออะไร', 'Before checkout': 'ก่อนชำระเงิน',
+    'How do I buy credits?': 'ฉันจะซื้อเครดิตได้อย่างไร',
+    'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.': 'BudgetGuard เป็นแอปช้อปปิ้งและจัดการงบประมาณ ช่วยจัดรายการซื้อ ประมาณยอดรวม และบันทึกสิ่งที่ซื้อ พร้อมเครื่องมือเสริมสำหรับสต็อกร้านค้าขนาดเล็ก การขายเงินสด และการจดบันทึกยอดค้างชำระ',
+    'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.': 'เปิดบัญชี > ซื้อเครดิต เลือกแพ็กเกจและวิธีชำระเงินที่แสดงสำหรับประเทศที่เลือก ฟิลิปปินส์รองรับการจ่ายผ่าน QR ส่วนประเทศอื่นที่รองรับใช้ PayPal คิดเป็น USD (พร้อมยอดประมาณในสกุลเงินท้องถิ่น) หรือ USDT สำหรับแพ็กเกจ ₱500 และ ₱1,000 หากเลือก Russia จะไม่สามารถชำระเงินได้ การจ่าย QR ต้องระบุเลขอ้างอิงและวันที่เพื่อให้เจ้าของตรวจสอบ PayPal เพิ่มเครดิตหลังชำระสำเร็จ ส่วนคำขอคริปโตที่ตรวจสอบแล้วรอเจ้าของอนุมัติ',
+  },
+  ja: {
+    'Language': '言語', 'Country': '国', 'Home': 'ホーム', 'Guide': 'ガイド', 'FAQ': 'よくある質問',
+    'Legal': '法的情報', 'Create Account': 'アカウント作成', 'Login': 'ログイン', 'Cart': 'カート', 'Scan': 'スキャン',
+    'Prices': '価格', 'Account': 'アカウント', 'Your Smart Shopping & Business Buddy': '買い物とビジネスを支えるスマートなパートナー',
+    'Level Up Your Shopping Experience': '買い物体験をもっと便利に', 'A smarter cart. A happier grocery trip.': 'スマートなカートで、楽しい買い物。',
+    'Take Full Control of Your Shopping Budget': '買い物予算をしっかり管理', 'Track every peso as you shop.': '買い物中の支出を記録。',
+    'Know Your Total Before You Pay': '支払い前に合計金額を確認', 'Walk up to the checkout with confidence.': '安心してレジへ。',
+    'SHOP SMART. STAY IN CONTROL.': '賢く買い物、しっかり管理。', 'Pause slideshow': 'スライドショーを一時停止',
+    'Play slideshow': 'スライドショーを再生', 'New: 25 Free Credits · No Expiration': '新規特典：無料クレジット25件 · 有効期限なし',
+    'How to use BudgetGuard': 'BudgetGuardの使い方', 'FAQ & Plans': 'よくある質問とプラン',
+    'Legal & Support': '法的情報とサポート', 'Created by': '制作',
+    'Learn what BudgetGuard does, how to use it, and find answers to common questions.': 'BudgetGuardの機能や使い方、よくある質問への回答をご案内します。',
+    'Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.': '予算を決めて買い物し、購入履歴を保存。無料の手動入力で店舗の売上や在庫も管理できます。',
+    'What is BudgetGuard?': 'BudgetGuardとは？', 'Before checkout': 'お会計の前に',
+    'How do I buy credits?': 'クレジットを購入するには？',
+    'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.': 'BudgetGuardは買い物リストの整理、合計金額の見積もり、購入記録の保存に役立つ買い物・予算管理アプリです。小規模店舗の在庫、現金販売、掛け売りの記録に使えるオプション機能もあります。',
+    'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.': 'アカウント > クレジット購入を開き、パックと選択した国で利用可能な支払い方法を選びます。フィリピンではQR決済、その他の対応国ではUSD建てのPayPal（現地通貨の目安を表示）、または₱500・₱1,000パックのUSDT暗号資産が利用できます。Russiaを選択すると決済できません。QR決済には参照番号と日付が必要で、運営者が確認します。PayPalは決済成功後にクレジットを追加し、確認済みの暗号資産申請は運営者の承認を待ちます。',
+  },
+  zh: {
+    'Language': '语言', 'Country': '国家/地区', 'Home': '首页', 'Guide': '指南', 'FAQ': '常见问题',
+    'Legal': '法律信息', 'Create Account': '创建账户', 'Login': '登录', 'Cart': '购物车', 'Scan': '扫描',
+    'Prices': '价格', 'Account': '账户', 'Your Smart Shopping & Business Buddy': '您的智能购物与经营伙伴',
+    'Level Up Your Shopping Experience': '提升您的购物体验', 'A smarter cart. A happier grocery trip.': '更智能的购物车，让采购更轻松。',
+    'Take Full Control of Your Shopping Budget': '全面掌控购物预算', 'Track every peso as you shop.': '购物时记录每笔支出。',
+    'Know Your Total Before You Pay': '付款前了解总金额', 'Walk up to the checkout with confidence.': '从容结账。',
+    'SHOP SMART. STAY IN CONTROL.': '聪明购物，掌控预算。', 'Pause slideshow': '暂停轮播',
+    'Play slideshow': '播放轮播', 'New: 25 Free Credits · No Expiration': '新用户福利：25 个免费额度 · 永不过期',
+    'How to use BudgetGuard': 'BudgetGuard 使用指南', 'FAQ & Plans': '常见问题与套餐',
+    'Legal & Support': '法律信息与支持', 'Created by': '制作方',
+    'Learn what BudgetGuard does, how to use it, and find answers to common questions.': '了解 BudgetGuard 的功能和使用方法，并查找常见问题的答案。',
+    'Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.': '按预算购物、保存购买记录，并通过免费的手动购物车管理店铺销售和库存。',
+    'What is BudgetGuard?': '什么是 BudgetGuard？', 'Before checkout': '结账前',
+    'How do I buy credits?': '如何购买额度？',
+    'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.': 'BudgetGuard 是一款购物与预算应用，可帮助您整理购物清单、估算购物总额并记录购买内容。它还提供小型商店库存、现金销售和赊账记录等可选工具。',
+    'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.': '打开“账户 > 购买额度”，选择套餐并使用所选国家/地区显示的付款方式。菲律宾支持 QR 付款；其他支持的国家/地区可使用以 USD 结算的 PayPal（显示本地货币估算），或使用 USDT 购买 ₱500 和 ₱1,000 套餐。选择俄罗斯时无法结账。QR 付款需要提供付款参考编号和日期，并由管理员验证。PayPal 付款成功后会添加额度；已验证的加密货币申请需等待管理员批准。',
+  },
+  vi: {
+    'Language': 'Ngôn ngữ', 'Country': 'Quốc gia', 'Home': 'Trang chủ', 'Guide': 'Hướng dẫn', 'FAQ': 'Câu hỏi thường gặp',
+    'Legal': 'Pháp lý', 'Create Account': 'Tạo tài khoản', 'Login': 'Đăng nhập', 'Cart': 'Giỏ hàng', 'Scan': 'Quét',
+    'Prices': 'Giá', 'Account': 'Tài khoản', 'Your Smart Shopping & Business Buddy': 'Trợ lý mua sắm và kinh doanh thông minh',
+    'Level Up Your Shopping Experience': 'Nâng tầm trải nghiệm mua sắm', 'A smarter cart. A happier grocery trip.': 'Giỏ hàng thông minh hơn, mua sắm vui hơn.',
+    'Take Full Control of Your Shopping Budget': 'Kiểm soát ngân sách mua sắm', 'Track every peso as you shop.': 'Theo dõi mọi khoản chi khi mua sắm.',
+    'Know Your Total Before You Pay': 'Biết tổng tiền trước khi thanh toán', 'Walk up to the checkout with confidence.': 'Tự tin khi thanh toán.',
+    'SHOP SMART. STAY IN CONTROL.': 'MUA SẮM THÔNG MINH. CHỦ ĐỘNG CHI TIÊU.', 'Pause slideshow': 'Tạm dừng trình chiếu',
+    'Play slideshow': 'Phát trình chiếu', 'New: 25 Free Credits · No Expiration': 'Mới: 25 tín dụng miễn phí · Không hết hạn',
+    'How to use BudgetGuard': 'Cách sử dụng BudgetGuard', 'FAQ & Plans': 'FAQ & Gói dịch vụ',
+    'Legal & Support': 'Pháp lý & Hỗ trợ', 'Created by': 'Được tạo bởi',
+    'Learn what BudgetGuard does, how to use it, and find answers to common questions.': 'Tìm hiểu chức năng, cách sử dụng BudgetGuard và câu trả lời cho các câu hỏi thường gặp.',
+    'Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.': 'Mua sắm theo ngân sách, lưu lịch sử mua hàng và quản lý doanh số, tồn kho bằng tính năng nhập giỏ hàng thủ công miễn phí.',
+    'What is BudgetGuard?': 'BudgetGuard là gì?', 'Before checkout': 'Trước khi thanh toán',
+    'How do I buy credits?': 'Làm cách nào để mua tín dụng?',
+    'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.': 'BudgetGuard là ứng dụng mua sắm và quản lý ngân sách giúp bạn sắp xếp danh sách mua hàng, ước tính tổng chi phí và lưu lại các món đã mua. Ứng dụng còn có công cụ tùy chọn để quản lý tồn kho cửa hàng nhỏ, bán hàng thu tiền mặt và ghi nợ.',
+    'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.': 'Mở Tài khoản > Mua tín dụng, chọn gói và dùng phương thức thanh toán được hiển thị cho quốc gia đã chọn. Philippines hỗ trợ thanh toán QR; các quốc gia khác được hỗ trợ dùng PayPal tính bằng USD (kèm ước tính theo tiền địa phương) hoặc USDT cho gói ₱500 và ₱1.000. Không thể thanh toán khi chọn Nga. Thanh toán QR cần mã tham chiếu và ngày giao dịch để chủ sở hữu xác minh. PayPal cộng tín dụng sau khi thanh toán thành công; yêu cầu tiền mã hóa đã xác minh cần chủ sở hữu phê duyệt.',
+  },
+})
+
 export function readPreferences(storage) {
   try {
     const saved = JSON.parse(storage?.getItem('budgetGuard_preferences') || '{}')
@@ -955,35 +1084,16 @@ export function readPreferences(storage) {
 }
 
 export function translate(locale, key) {
-  return messages[locale]?.[key] || appMessages[locale]?.[key] || screenMessages[locale]?.[key] || key
+  return additionalMessages[locale]?.[key] || messages[locale]?.[key] || appMessages[locale]?.[key] || screenMessages[locale]?.[key] || key
 }
 
 export function currencyForCountry(country) {
   return COUNTRIES.find(item => item.id === country)?.currency || 'PHP'
 }
 
-export function countryForLocale(locale) {
+export function countryForLocale(locale, currentCountry) {
+  if (locale === 'en' && currentCountry === 'PH') return 'PH'
   return defaultCountryByLocale[locale] || 'US'
-}
-
-const currencySymbols = Object.freeze({
-  PHP: '₱',
-  USD: '$',
-  RUB: '₽',
-  EUR: '€',
-  SAR: '﷼',
-  AED: 'د.إ',
-  EGP: 'E£',
-  INR: '₹',
-  IDR: 'Rp',
-  THB: '฿',
-  JPY: '¥',
-  CNY: 'CN¥',
-  VND: '₫',
-})
-
-export function currencySymbol(currency) {
-  return currencySymbols[currency] || currency
 }
 
 export function countryName(country, locale) {
