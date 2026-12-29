@@ -430,7 +430,7 @@ test('payment reference and real, non-future payment date are validated',()=>{
  assert.deepEqual(rules.paymentInput({pack:'pakyaw',reference:' abc-123 ',paidOn:'2026-12-21'},new Date('2026-12-21T09:45:00Z')),{plan:'pakyaw',pack:'pakyaw',billingPeriod:'topup',amount:1000,creditsGranted:3500,reference:'ABC-123',paidOn:'2026-12-21'});
  for (const input of [{pack:'starter',reference:'x',paidOn:'2026-12-21'},{pack:'starter',reference:'ABC123',paidOn:'2026-02-30'},{pack:'starter',reference:'ABC123',paidOn:'2027-01-01'},null]) assert.throws(()=>rules.paymentInput(input,new Date('2026-12-21T09:45:00Z')));
 });
-test('clients cannot self-upgrade and new registrations start with 25 non-expiring Free Taste credits',async()=>{
+test('clients cannot self-upgrade and new registrations start with 25 non-expiring free trial credits',async()=>{
  assert.equal((await call('/api/auth/plan',{method:'PATCH',body:{plan:'paid'}})).status,403);
  const result=await call('/api/auth/register',{method:'POST',body:{fullName:'New user',email:'new@example.test',password:'test-password-only',plan:'paid'}});
  assert.equal(result.status,200); assert.equal(result.data.user.plan,'free_taste'); assert.equal(result.data.user.credits,25); assert.equal(result.data.user.trialEndsAt,null);

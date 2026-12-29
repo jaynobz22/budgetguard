@@ -1,4 +1,4 @@
-// Credit balance notice logic (No time expiration on Free Taste or purchased credits).
+// Credit balance notice logic (No time expiration on trial or purchased credits).
 export const TRIAL_WARN_USES = 3
 
 export function creditStatus(user) {

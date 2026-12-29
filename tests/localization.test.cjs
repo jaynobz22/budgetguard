@@ -92,9 +92,7 @@ test('voice auth privacy, billing, and confirmation prompts are localized for ev
   for (const locale of locales) {
     if (locale === 'en') continue
     for (const key of [
-      'Your browser’s speech service may process audio outside this app. Speak only your name/email and confirmation; never your password.',
-      'Speak naturally and say which email account to log into. Gemini will understand the request; never speak your password.',
-      'Browser speech may process audio externally. Your login request and any spoken email are sent as text to Google Gemini; never speak your password.',
+      'Speak naturally and say which email account to log into. Never speak your password.',
       'Understanding your login request…',
       'Email selected. Choose the saved password for this account, then say “log me in”.',
       'Say what you want to do and the email account to log into.',
@@ -102,9 +100,7 @@ test('voice auth privacy, billing, and confirmation prompts are localized for ev
       'Name added. Now say your email.',
       'Email added. Type your password, then say “register” or “sign up”.',
       'Say “log me in” to use your browser-filled login, or speak your email address.',
-      'Your browser did not fill both login fields. Choose the saved password for this site or type the email and password; Gemini never receives them.',
-      'During voice signup, recognized name/email text is sent to Google Gemini; your browser may process audio externally. Never speak your password.',
-      'Your browser’s speech service may process audio outside this app. Speak only your email and confirmation; never your password.',
+      'Your browser did not fill both login fields. Choose a saved password or type your email and password. Never speak your password.',
       'Voice signup uses 1 of the 25 Free Credits after successful registration; manual signup keeps all 25.',
       'Understanding your name…',
       'Understanding your email…',

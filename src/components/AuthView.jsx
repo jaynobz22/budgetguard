@@ -38,7 +38,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     if (!email || !password) {
       const message = t(!email
         ? 'Say what you want to do and the email account to log into.'
-        : 'Your browser did not fill both login fields. Choose the saved password for this site or type the email and password; Gemini never receives them.')
+        : 'Your browser did not fill both login fields. Choose a saved password or type your email and password. Never speak your password.')
       setError(message)
       setVoiceStatus(message)
       if (!email) emailRef.current?.focus()
@@ -356,7 +356,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
           <p className="text-sm font-semibold text-accent-bright">
             {t(mode === 'register'
               ? 'Tap the mic once, say your full name, then say your email when its field activates. Type your password and say “register” or “sign up”.'
-              : 'Speak naturally and say which email account to log into. Gemini will understand the request; never speak your password.')}
+              : 'Speak naturally and say which email account to log into. Never speak your password.')}
           </p>
           <div className="bg-mic-wrap py-2">
             <button
@@ -384,9 +384,6 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
               {voiceStatus || t(voiceListening ? 'Listening…' : 'Tap the green mic to speak')}
             </p>
           </div>
-          <p className="m-0 text-xs text-soft">{t(mode === 'register'
-            ? 'During voice signup, recognized name/email text is sent to Google Gemini; your browser may process audio externally. Never speak your password.'
-            : 'Browser speech may process audio externally. Your login request and any spoken email are sent as text to Google Gemini; never speak your password.')}</p>
           {mode === 'register' && (
             <p className="mt-2 text-xs text-soft">{t('Voice signup uses 1 of the 25 Free Credits after successful registration; manual signup keeps all 25.')}</p>
           )}
@@ -441,7 +438,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                   {passwordToggle}
                 </div>
               </div>
-              <p className="text-sm text-soft">{t('Start with 25 Free Credits (SMART AI Free Taste), with no time expiration and no payment needed. Manual Cart is always free. Top up from PHP 100 (250 credits) in Account > Buy Credits.')}</p>
+              <p className="text-sm text-soft">{t('Start with 25 Free Trial Credits to try SMART AI, with no time expiration and no payment needed. Manual Cart is always free. Top up from PHP 100 (250 credits) in Account > Buy Credits.')}</p>
             </>
           )}
 

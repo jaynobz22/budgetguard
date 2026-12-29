@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const load = () => import('../src/lib/trialNotice.mjs')
 const user = (credits, extra = {}) => ({ id: 7, plan: 'free_taste', credits, hasPaidTopup: false, trialUsesRemaining: credits, ...extra })
 
-test('fresh Free Taste shows 25 credits with no time expiration and no warning', async () => {
+test('fresh free trial shows 25 credits with no time expiration and no warning', async () => {
   const { trialStatus } = await load()
   const s = trialStatus(user(25))
   assert.equal(s.level, 'active')

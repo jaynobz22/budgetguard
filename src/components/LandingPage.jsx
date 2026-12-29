@@ -76,8 +76,8 @@ export default function LandingPage({ onRegister, onLogin }) {
       </header>
 
       {tab === 'home' && <><ShoppingHero onRegister={onRegister} onLogin={onLogin} />
-        <aside className="bg-landing-taste" aria-label="SMART AI Free Taste">
-          <strong>{t('New: 25 Free Credits · No Expiration')}</strong>
+        <aside className="bg-landing-taste" aria-label={t('New: 25 Free Trial Credits · No Expiration')}>
+          <strong>{t('New: 25 Free Trial Credits · No Expiration')}</strong>
           <span>{t('Every new account gets 25 free credits to try AI Camera, natural Taglish/Bisaya/English AI Voice, Purchase History & My Store — no expiration and no payment needed. Manual Cart is always 100% free!')}</span>
         </aside>
         <HelpFooter /></>}

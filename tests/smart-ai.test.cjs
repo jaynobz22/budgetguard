@@ -49,7 +49,7 @@ test('Credit packs are Pay-As-You-Go with no expiration and unlock all features 
   for (const feature of ['voice', 'history', 'reseller', 'store', 'ai_camera', 'ai_voice']) assert.equal(rules.canUse('free_taste', feature), true);
   assert.equal(rules.canUse('free', 'manual'), true); assert.equal(rules.canUse('free', 'voice'), false);
 });
-test('new sign-up grants 25 non-expiring Free Taste credits and unlocks all features', async () => {
+test('new sign-up grants 25 non-expiring free trial credits and unlocks all features', async () => {
   const user25 = rules.publicUser({ credits: 25, has_paid_topup: false });
   assert.equal(user25.plan, 'free_taste'); assert.equal(user25.credits, 25); assert.equal(user25.trialEndsAt, null);
   const zero = rules.publicUser({ credits: 0, has_paid_topup: false });

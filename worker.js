@@ -947,7 +947,7 @@ const worker = {
         const salt = randomHex(16);
         const digest = await hashPassword(password, salt);
         const passwordHash = `${salt}:${digest}`;
-        const userPlan = 'free'; // New sign-ups receive 25 non-expiring Free Taste credits.
+        const userPlan = 'free'; // New sign-ups receive 25 non-expiring free trial credits.
 
         const inserted = await sql`
           INSERT INTO bg_users (full_name, email, password_hash, plan, credits, has_paid_topup, sponsor_id, smart_ai_trial_started_at, smart_ai_trial_expires_at)
