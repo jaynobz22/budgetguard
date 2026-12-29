@@ -59,32 +59,28 @@ test('new sign-up grants 25 non-expiring free trial credits and unlocks all feat
   assert.equal(registered.data.user.credits, 25);
   assert.equal(registered.data.user.trialEndsAt, null);
 });
-test('public voice parsing returns a signed email ticket and successful voice signup starts with 24 credits', async () => {
-  mock({ value: 'Maria Dela Cruz', confidence: 0.99 });
-  const name = await call('/api/auth/voice-parse', {
+test('public voice parsing accepts signup audio in natural order, returns an email ticket, and charges one credit', async () => {
+  mock({ fullName: 'Maria Dela Cruz', email: 'maria@example.com', registerIntent: true, confidence: 0.99 });
+  const parsed = await call('/api/auth/voice-parse', {
     method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.40' },
-    body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+    body: { stage: 'details', audioMime: 'audio/webm', audioBase64: 'YXVkaW8=' },
   });
-  assert.equal(name.status, 200, JSON.stringify(name));
-  assert.deepEqual(name.data, { fullName: 'Maria Dela Cruz' });
-
-  mock({ value: 'maria@example.com', confidence: 0.99 });
-  const email = await call('/api/auth/voice-parse', {
-    method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.40' },
-    body: { stage: 'email', transcript: 'maria at example dot com' },
+  assert.equal(parsed.status, 200, JSON.stringify(parsed));
+  assert.deepEqual(parsed.data, {
+    fullName: 'Maria Dela Cruz', email: 'maria@example.com', registerIntent: true,
+    voiceTicket: parsed.data.voiceTicket,
   });
-  assert.equal(email.status, 200, JSON.stringify(email));
-  assert.equal(typeof email.data.voiceTicket, 'string');
+  assert.equal(typeof parsed.data.voiceTicket, 'string');
 
   const mismatch = await call('/api/auth/register', {
     method: 'POST', token: '',
-    body: { fullName: 'Maria Dela Cruz', email: 'other@example.com', password: 'test-password-only', voiceTicket: email.data.voiceTicket },
+    body: { fullName: 'Maria Dela Cruz', email: 'other@example.com', password: 'test-password-only', voiceTicket: parsed.data.voiceTicket },
   });
   assert.equal(mismatch.status, 400);
 
   const registered = await call('/api/auth/register', {
     method: 'POST', token: '',
-    body: { fullName: 'Maria Dela Cruz', email: 'maria@example.com', password: 'test-password-only', voiceTicket: email.data.voiceTicket },
+    body: { fullName: 'Maria Dela Cruz', email: 'maria@example.com', password: 'test-password-only', voiceTicket: parsed.data.voiceTicket },
   });
   assert.equal(registered.status, 200, JSON.stringify(registered));
   assert.equal(registered.data.user.credits, 24);
@@ -106,26 +102,26 @@ test('natural voice login requests let Gemini select the email without returning
   assert.equal(unrelated.status, 422);
 });
 test('public voice parsing enforces its per-IP attempt limit and validates Gemini confidence', async () => {
-  mock({ value: 'Maria Dela Cruz', confidence: 0.99 });
+  mock({ fullName: 'Maria Dela Cruz', email: '', registerIntent: false, confidence: 0.99 });
   const ip = '198.51.100.41';
   for (let attempt = 0; attempt < 8; attempt++) {
     const accepted = await call('/api/auth/voice-parse', {
       method: 'POST', token: '', headers: { 'cf-connecting-ip': ip },
-      body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+      body: { stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==' },
     });
     assert.equal(accepted.status, 200, JSON.stringify(accepted));
   }
   const limited = await call('/api/auth/voice-parse', {
     method: 'POST', token: '', headers: { 'cf-connecting-ip': ip },
-    body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+    body: { stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==' },
   });
   assert.equal(limited.status, 429);
 
   const invalid = await call('/api/auth/voice-parse', {
     method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.42' },
-    body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+    body: { stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==' },
     environment: { ...env, __geminiFetch: async () => new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ text: JSON.stringify({ value: 'Maria Dela Cruz', confidence: 0.2 }) }] } }],
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ fullName: 'Maria Dela Cruz', email: '', registerIntent: false, confidence: 0.2 }) }] } }],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }) },
   });
   assert.equal(invalid.status, 422);
@@ -232,6 +228,21 @@ test('Gemini retries once after two seconds on rate limit, then uses the fallbac
   const result = await callGemini({ GEMINI_API_KEY: 'test-only-gemini-key-not-a-real-secret' }, 'voice', { mode: 'cart', transcript: 'test' }, { fetchImpl, sleepImpl: async ms => waits.push(ms) });
   assert.equal(result.model, 'gemini-3.1-flash-lite'); assert.deepEqual(waits, [2000]);
   assert.match(urls[0], /gemini-3\.5-flash-lite/); assert.match(urls[1], /gemini-3\.5-flash-lite/); assert.match(urls[2], /gemini-3\.1-flash-lite/);
+});
+test('Gemini receives signup microphone audio directly instead of a browser transcript', async () => {
+  const { callGemini } = await import(pathToFileURL(path.resolve('ai/gemini.mjs')).href);
+  let sent;
+  await callGemini({ GEMINI_API_KEY: env.GEMINI_API_KEY }, 'auth', {
+    stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==',
+  }, {
+    fetchImpl: async (_url, options) => {
+      sent = JSON.parse(options.body);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{}' }] } }] }), { status: 200 });
+    },
+  });
+  const parts = sent.contents[0].parts;
+  assert.deepEqual(parts[1], { inlineData: { mimeType: 'audio/webm', data: 'YQ==' } });
+  assert.equal(parts.some(part => part.text?.includes('Transcript:')), false);
 });
 test('SMART AI voice parses shopping_settings confirmation preview including reseller markup for any credited user', async () => {
   await db.query(`UPDATE bg_users SET credits=25 WHERE id=1`);

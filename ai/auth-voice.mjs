@@ -3,16 +3,27 @@ import { modelJson } from './rules.mjs'
 const VOICE_LIMIT = 8
 const VOICE_WINDOW_MS = 15 * 60 * 1000
 const VOICE_TICKET_TTL_MS = 30 * 60 * 1000
+const MAX_AUDIO_BASE64_CHARS = 2_000_000
+const AUDIO_TYPES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav', 'audio/mpeg'])
 let lastLimitCleanup = 0
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 
 export function authVoiceInput(body) {
   const stage = body?.stage
-  const transcript = String(typeof body?.transcript === 'string' ? body.transcript : '').replace(/\s+/g, ' ').trim()
-  if (!['name', 'email', 'login'].includes(stage)) throw new Error('Choose a name, email, or login request.')
-  if (transcript.length < 2 || transcript.length > 500) throw new Error('Speak a short name, email, or login request and try again.')
-  return { stage, transcript }
+  if (stage === 'login') {
+    const transcript = String(typeof body?.transcript === 'string' ? body.transcript : '').replace(/\s+/g, ' ').trim()
+    if (transcript.length < 2 || transcript.length > 500) throw new Error('Speak a short login request and try again.')
+    return { stage, transcript }
+  }
+  if (stage !== 'details') throw new Error('Choose signup details or a login request.')
+  const audioMime = String(body?.audioMime || '').toLowerCase().split(';')[0]
+  const audioBase64 = String(body?.audioBase64 || '')
+  if (!audioBase64 || audioBase64.length > MAX_AUDIO_BASE64_CHARS || !/^[A-Za-z0-9+/=]+$/.test(audioBase64)) {
+    throw new Error('The recording is empty or too large. Try a shorter recording.')
+  }
+  if (!AUDIO_TYPES.has(audioMime)) throw new Error('This recording format is not supported. You can still type manually.')
+  return { stage, audioMime, audioBase64 }
 }
 
 export function authVoiceResult(payload, stage) {
@@ -22,13 +33,28 @@ export function authVoiceResult(payload, stage) {
     throw Object.assign(new Error('I could not confidently recognize that. Please repeat it or type it instead.'), { status: 422 })
   }
 
-  const value = String(raw?.value || '').normalize('NFC').replace(/\s+/g, ' ').trim()
-  if (stage === 'name') {
-    const fullName = value.replace(/^(?:full\s+name|name)\s*:\s*/i, '').replace(/[^\p{L}\p{M}'’ .-]/gu, '').trim()
-    if (fullName.length < 2 || fullName.length > 100 || !/[\p{L}\p{M}]{2}/u.test(fullName)) {
+  if (stage === 'details') {
+    const fullName = String(raw?.fullName || '')
+      .normalize('NFC')
+      .replace(/\s+/g, ' ')
+      .replace(/[^\p{L}\p{M}'’ .-]/gu, '')
+      .trim()
+    const rawEmail = String(raw?.email || '').trim().toLowerCase()
+    const email = rawEmail
+      .replace(/\s+at\s+/g, '@')
+      .replace(/\s+dot\s+/g, '.')
+      .replace(/\s+/g, '')
+      .replace(/[.,;]+$/, '')
+    if (fullName && (fullName.length < 2 || fullName.length > 100 || !/[\p{L}\p{M}]{2}/u.test(fullName))) {
       throw Object.assign(new Error('I could not confidently recognize the full name. Please repeat it or type it instead.'), { status: 422 })
     }
-    return { fullName }
+    if (email && (email.length > 254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))) {
+      throw Object.assign(new Error('I could not confidently recognize the email. Please repeat it or type it instead.'), { status: 422 })
+    }
+    if (typeof raw?.registerIntent !== 'boolean' || (!fullName && !email && !raw.registerIntent)) {
+      throw Object.assign(new Error('I could not confidently recognize the signup details. Please repeat them or type them instead.'), { status: 422 })
+    }
+    return { fullName, email, registerIntent: raw.registerIntent }
   }
 
   if (stage === 'login') {
@@ -44,11 +70,7 @@ export function authVoiceResult(payload, stage) {
     return { intent: 'login', email }
   }
 
-  const email = value.replace(/[.,;]+$/, '').toLowerCase()
-  if (email.length > 254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)) {
-    throw Object.assign(new Error('I could not confidently recognize the email. Please repeat it or type it instead.'), { status: 422 })
-  }
-  return { email }
+  throw Object.assign(new Error('Choose signup details or a login request.'), { status: 422 })
 }
 
 async function hmacKey(secret) {
@@ -113,11 +135,13 @@ async function consumeAuthVoiceLimit(request, sql, secret) {
 
 export async function handleAuthVoiceParse(request, env, sql, callGemini) {
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404)
-  if (Number(request.headers.get('content-length') || 0) > 2048) return json({ error: 'The voice request is too large.' }, 413)
+  if (Number(request.headers.get('content-length') || 0) > 2_100_000) return json({ error: 'The voice request is too large.' }, 413)
 
   let input
   try {
-    input = authVoiceInput(await request.json())
+    const body = await request.text()
+    if (new TextEncoder().encode(body).byteLength > 2_100_000) return json({ error: 'The voice request is too large.' }, 413)
+    input = authVoiceInput(JSON.parse(body))
   } catch (error) {
     return json({ error: error.message || 'Invalid voice input.' }, 400)
   }
@@ -132,7 +156,7 @@ export async function handleAuthVoiceParse(request, env, sql, callGemini) {
     }
     const response = await callGemini(env, 'auth', input)
     const parsed = authVoiceResult(response.payload, input.stage)
-    if (input.stage !== 'email') return json(parsed)
+    if (input.stage !== 'details' || !parsed.email) return json(parsed)
     return json({ ...parsed, voiceTicket: await createAuthVoiceTicket(env.GEMINI_API_KEY, parsed.email) })
   } catch (error) {
     return json({ error: error.message || 'Voice AI could not complete the request. You can still type manually.' }, error.status || 503)

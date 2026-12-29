@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import authStore from '../lib/authStore'
 import {
-  isAuthVoiceConfirmation,
   requestAuthVoiceParse,
 } from '../lib/auth-voice.mjs'
+import { blobBase64 } from '../lib/smartAi'
+import { watchSpeechPause } from '../lib/voice-silence.mjs'
+import { MAX_VOICE_COMMAND_MS } from '../lib/voice-session.mjs'
 import { playDetectBeep } from '../utils/feedbackSound'
 import { HelpFooter, HelpLink } from './HelpPages'
 import { useLocale } from '../lib/LocaleContext'
@@ -21,8 +23,14 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
   const [voiceGuided, setVoiceGuided] = useState(false)
   const [voiceStep, setVoiceStep] = useState(initialMode === 'register' ? 'name' : 'email')
   const [voiceTicket, setVoiceTicket] = useState('')
+  const pendingVoiceSubmitRef = useRef(false)
   const formRef = useRef(null)
   const recognitionRef = useRef(null)
+  const registrationRecorderRef = useRef(null)
+  const registrationStreamRef = useRef(null)
+  const registrationChunksRef = useRef([])
+  const registrationPauseCleanupRef = useRef(null)
+  const registrationTimeoutRef = useRef(null)
   const voiceSessionActiveRef = useRef(false)
   const fullNameRef = useRef(null)
   const emailRef = useRef(null)
@@ -66,6 +74,164 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     }
   }
 
+  const releaseRegistrationStream = () => {
+    clearTimeout(registrationTimeoutRef.current)
+    registrationTimeoutRef.current = null
+    registrationPauseCleanupRef.current?.()
+    registrationPauseCleanupRef.current = null
+    registrationStreamRef.current?.getTracks().forEach(track => track.stop())
+    registrationStreamRef.current = null
+  }
+
+  const cancelRegistrationCapture = () => {
+    const recorder = registrationRecorderRef.current
+    registrationRecorderRef.current = null
+    if (recorder) {
+      recorder.ondataavailable = null
+      recorder.onstop = null
+      if (recorder.state !== 'inactive') {
+        try { recorder.stop() } catch {}
+      }
+    }
+    registrationChunksRef.current = []
+    releaseRegistrationStream()
+    setVoiceListening(false)
+  }
+
+  const stopRegistrationCapture = () => {
+    clearTimeout(registrationTimeoutRef.current)
+    registrationTimeoutRef.current = null
+    registrationPauseCleanupRef.current?.()
+    registrationPauseCleanupRef.current = null
+    const recorder = registrationRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    else if (!recorder) releaseRegistrationStream()
+    setVoiceListening(false)
+  }
+
+  const processRegistrationAudio = async audio => {
+    setVoiceProcessing(true)
+    setError('')
+    setVoiceStatus(t('Understanding your signup details…'))
+    try {
+      if (!audio.size) {
+        throw Object.assign(new Error('No speech was captured.'), { status: 422 })
+      }
+      if (audio.size > 1_400_000) {
+        throw Object.assign(new Error('The recording is too large.'), { status: 422 })
+      }
+      const parsed = await requestAuthVoiceParse('details', {
+        audioBase64: await blobBase64(audio),
+        audioMime: audio.type.split(';')[0] || 'audio/webm',
+      })
+      playDetectBeep('success')
+      const currentName = String(fullNameRef.current?.value || form.fullName).trim()
+      const currentEmail = String(emailRef.current?.value || form.email).trim()
+      const fullName = parsed.fullName || currentName
+      const email = parsed.email || currentEmail
+      setForm(current => ({ ...current, fullName, email }))
+      if (parsed.email) setVoiceTicket(parsed.voiceTicket || '')
+
+      const hasName = Boolean(fullName)
+      const hasEmail = Boolean(email)
+      if (hasName && hasEmail) {
+        updateVoiceStep('register')
+        if (parsed.registerIntent) {
+          if (passwordRef.current?.value) {
+            voiceSessionActiveRef.current = false
+            setVoiceStatus(t('Voice confirmed. Submitting…'))
+            pendingVoiceSubmitRef.current = true
+            return
+          }
+          const message = t('Type your password manually before voice confirmation.')
+          setVoiceStatus(message)
+          passwordRef.current?.focus()
+        } else {
+          setVoiceStatus(t('Details added. Type your password, then say when you are ready to register.'))
+        }
+      } else if (hasName) {
+        updateVoiceStep('email')
+        setVoiceStatus(t('Name added. Now say your email.'))
+      } else if (hasEmail) {
+        updateVoiceStep('name')
+        setVoiceStatus(t('Email added. Now say your full name.'))
+      } else {
+        updateVoiceStep('name')
+        setVoiceStatus(t('Say your full name and email naturally, in any order.'))
+      }
+    } catch (error) {
+      const message = error.status === 429
+        ? t('Too many voice attempts. Wait a few minutes or type the field instead.')
+        : error.status === 422 || error.status === 400
+          ? t('Voice AI could not confidently understand that. Try again or type manually.')
+          : error.message || t('Voice AI is unavailable right now. Type the field manually or try again later.')
+      setError(message)
+      setVoiceStatus(message)
+    } finally {
+      setVoiceProcessing(false)
+      if (voiceSessionActiveRef.current && mode === 'register') {
+        window.setTimeout(() => {
+          if (voiceSessionActiveRef.current && mode === 'register') void beginRegistrationCapture()
+        }, 150)
+      }
+    }
+  }
+
+  const beginRegistrationCapture = async () => {
+    if (!voiceSessionActiveRef.current || mode !== 'register') return
+    const Recorder = window.MediaRecorder
+    if (!navigator.mediaDevices?.getUserMedia || !Recorder) {
+      voiceSessionActiveRef.current = false
+      const message = t('Voice recognition is unavailable. You can still type manually.')
+      setError(message)
+      setVoiceStatus(message)
+      return
+    }
+
+    setError('')
+    setVoiceStatus(t('Listening…'))
+    setVoiceListening(true)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
+      if (!voiceSessionActiveRef.current || mode !== 'register') {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
+      registrationStreamRef.current = stream
+      const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
+        .find(type => Recorder.isTypeSupported?.(type))
+      const recorder = mimeType ? new Recorder(stream, { mimeType }) : new Recorder(stream)
+      registrationRecorderRef.current = recorder
+      registrationChunksRef.current = []
+      recorder.ondataavailable = event => {
+        if (event.data.size) registrationChunksRef.current.push(event.data)
+      }
+      recorder.onstop = () => {
+        const chunks = registrationChunksRef.current
+        registrationChunksRef.current = []
+        registrationRecorderRef.current = null
+        releaseRegistrationStream()
+        setVoiceListening(false)
+        const audio = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || 'audio/webm' })
+        void processRegistrationAudio(audio)
+      }
+      recorder.start(250)
+      registrationPauseCleanupRef.current = watchSpeechPause(stream, stopRegistrationCapture)
+      registrationTimeoutRef.current = window.setTimeout(stopRegistrationCapture, MAX_VOICE_COMMAND_MS)
+      playDetectBeep('start')
+    } catch (error) {
+      voiceSessionActiveRef.current = false
+      cancelRegistrationCapture()
+      const message = error.name === 'NotAllowedError'
+        ? t('Microphone access was denied. You can still type manually.')
+        : t('Voice recognition is unavailable. You can still type manually.')
+      setError(message)
+      setVoiceStatus(message)
+    }
+  }
+
   useEffect(() => {
     if (!voiceGuided) return
     if (voiceStep === 'name' || voiceStep === 'processing-name') fullNameRef.current?.focus()
@@ -74,10 +240,17 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
   }, [voiceGuided, voiceStep])
 
   useEffect(() => {
+    if (!pendingVoiceSubmitRef.current) return
+    pendingVoiceSubmitRef.current = false
+    formRef.current?.requestSubmit()
+  }, [form])
+
+  useEffect(() => {
     const stopWhenHidden = () => {
       if (document.hidden) {
         voiceSessionActiveRef.current = false
         recognitionRef.current?.abort()
+        cancelRegistrationCapture()
       }
     }
     document.addEventListener('visibilitychange', stopWhenHidden)
@@ -86,6 +259,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
       const recognition = recognitionRef.current
       voiceSessionActiveRef.current = false
       recognitionRef.current = null
+      cancelRegistrationCapture()
       if (recognition) {
         recognition.onresult = null
         recognition.onerror = null
@@ -99,7 +273,8 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     if (loading || voiceProcessing) return
     if (voiceListening) {
       voiceSessionActiveRef.current = false
-      recognitionRef.current?.stop()
+      if (mode === 'register') stopRegistrationCapture()
+      else recognitionRef.current?.stop()
       return
     }
 
@@ -109,7 +284,13 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
       updateVoiceStep(step)
     }
 
-    if ((step === 'register' || step === 'login') && !form.password) {
+    if (mode === 'register') {
+      voiceSessionActiveRef.current = true
+      void beginRegistrationCapture()
+      return
+    }
+
+    if (step === 'login' && !form.password) {
       setVoiceStatus(t('Type your password manually before voice confirmation.'))
       passwordRef.current?.focus()
       return
@@ -140,55 +321,36 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         ? 'Listening for your email…'
         : 'Listening for confirmation…'))
 
-    const processWithAi = async (stage, transcript) => {
-      updateVoiceStep(`processing-${stage}`)
+    const processWithAi = async transcript => {
+      updateVoiceStep('processing-login')
       setVoiceProcessing(true)
       setError('')
-      setVoiceStatus(t(stage === 'name'
-        ? 'Understanding your name…'
-        : stage === 'login'
-          ? 'Understanding your login request…'
-          : 'Understanding your email…'))
+      setVoiceStatus(t('Understanding your login request…'))
       try {
-        const parsed = await requestAuthVoiceParse(stage, transcript)
+        const parsed = await requestAuthVoiceParse('login', transcript)
         playDetectBeep('success')
-        if (stage === 'login') {
-          const currentEmail = String(emailRef.current?.value || form.email).trim()
-          const targetEmail = parsed.email || currentEmail
-          if (!targetEmail) {
-            updateVoiceStep('email')
-            const message = t('Say what you want to do and the email account to log into.')
-            setError(message)
-            setVoiceStatus(message)
-            return
-          }
-          if (parsed.email && parsed.email.toLowerCase() !== currentEmail.toLowerCase()) {
-            setForm(current => ({ ...current, email: parsed.email, password: '' }))
-            updateVoiceStep('login')
-            setError('')
-            setVoiceStatus(t('Email selected. Choose the saved password for this account, then say “log me in”.'))
-            return
-          }
-          setForm(current => ({ ...current, email: targetEmail }))
-          updateVoiceStep('login')
-          setError('')
-          await signInWithVoice(targetEmail)
+        const currentEmail = String(emailRef.current?.value || form.email).trim()
+        const targetEmail = parsed.email || currentEmail
+        if (!targetEmail) {
+          updateVoiceStep('email')
+          const message = t('Say what you want to do and the email account to log into.')
+          setError(message)
+          setVoiceStatus(message)
           return
         }
-
-        if (stage === 'name') {
-          setForm(current => ({ ...current, fullName: parsed.fullName }))
-          setVoiceTicket('')
-          updateVoiceStep('email')
-          setVoiceStatus(t('Name added. Now say your email.'))
-        } else {
-          setForm(current => ({ ...current, email: parsed.email }))
-          setVoiceTicket(parsed.voiceTicket || '')
-          updateVoiceStep('register')
-          setVoiceStatus(t('Email added. Type your password, then say “register” or “sign up”.'))
+        if (parsed.email && parsed.email.toLowerCase() !== currentEmail.toLowerCase()) {
+          setForm(current => ({ ...current, email: parsed.email, password: '' }))
+          updateVoiceStep('login')
+          setError('')
+          setVoiceStatus(t('Email selected. Choose the saved password for this account, then say “log me in”.'))
+          return
         }
+        setForm(current => ({ ...current, email: targetEmail }))
+        updateVoiceStep('login')
+        setError('')
+        await signInWithVoice(targetEmail)
       } catch (error) {
-        updateVoiceStep(stage)
+        updateVoiceStep('login')
         const message = error.status === 429
           ? t('Too many voice attempts. Wait a few minutes or type the field instead.')
           : error.status === 422 || error.status === 400
@@ -209,30 +371,13 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         .trim()
       const activeStep = voiceStepRef.current
 
-      if (activeStep === 'name') {
-        void processWithAi('name', transcript)
-        return
-      }
-
       if (activeStep === 'email') {
-        void processWithAi(mode === 'login' ? 'login' : 'email', transcript)
-        return
-      }
-
-      if (activeStep === 'register') {
-        if (isAuthVoiceConfirmation(transcript, 'register')) {
-          setVoiceStatus(t('Voice confirmed. Submitting…'))
-          formRef.current?.requestSubmit()
-        } else {
-          const message = t('Email added. Type your password, then say “register” or “sign up”.')
-          setError(message)
-          setVoiceStatus(message)
-        }
+        void processWithAi(transcript)
         return
       }
 
       if (activeStep === 'login') {
-        void processWithAi('login', transcript)
+        void processWithAi(transcript)
       }
     }
 
@@ -292,6 +437,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     e.preventDefault()
     voiceSessionActiveRef.current = false
     recognitionRef.current?.stop()
+    if (mode === 'register') cancelRegistrationCapture()
     const { fullName, email, password, plan } = form
     setLoading(true)
     setError('')
@@ -330,6 +476,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
           onClick={() => {
             voiceSessionActiveRef.current = false
             recognitionRef.current?.abort()
+            cancelRegistrationCapture()
             setVoiceListening(false)
             setVoiceStatus('')
             setError('')
@@ -355,7 +502,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
         <section className="mb-5 rounded-xl border border-edge bg-inset p-3" aria-label={t('Voice sign-up and login')}>
           <p className="text-sm font-semibold text-accent-bright">
             {t(mode === 'register'
-              ? 'Tap the mic once, say your full name, then say your email when its field activates. Type your password and say “register” or “sign up”.'
+              ? 'Tap the mic once and say your full name and email naturally, in any order. Type your password; never say it aloud. Say when you are ready to register.'
               : 'Speak naturally and say which email account to log into. Never speak your password.')}
           </p>
           <div className="bg-mic-wrap py-2">
@@ -460,7 +607,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || voiceProcessing}
             className="w-full bg-accent text-on-accent py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
           >
             {loading ? t('Please wait…') : mode === 'login' ? t('Login') : t('Create Account')}

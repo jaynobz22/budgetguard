@@ -3,50 +3,47 @@ const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
 
-test('voice auth extracts name and converts spoken email separators without retaining the password', async () => {
-  const { parseAuthVoiceDetails } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
-  assert.deepEqual(
-    parseAuthVoiceDetails('My name is Maria Dela Cruz and my email is maria dot dela cruz at gmail dot com', true),
-    { fullName: 'Maria Dela Cruz', email: 'maria.delacruz@gmail.com' },
-  )
+test('voice registration accepts direct audio and rejects browser-transcribed signup stages', async () => {
+  const { authVoiceInput, authVoiceResult } = await import(pathToFileURL(path.resolve('ai/auth-voice.mjs')).href)
+  assert.deepEqual(authVoiceInput({ stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==' }), {
+    stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==',
+  })
+  assert.throws(() => authVoiceInput({ stage: 'name', transcript: 'Maria Dela Cruz' }))
+  assert.throws(() => authVoiceInput({ stage: 'details', audioMime: 'text/plain', audioBase64: 'YQ==' }))
+  assert.throws(() => authVoiceInput({ stage: 'details', audioMime: 'audio/webm', audioBase64: 'A'.repeat(2_000_001) }))
+  const result = authVoiceResult({
+    candidates: [{ content: { parts: [{ text: JSON.stringify({
+      fullName: 'Maria Dela Cruz', email: 'maria@example.com', registerIntent: true, confidence: 0.99,
+    }) }] } }],
+  }, 'details')
+  assert.deepEqual(result, { fullName: 'Maria Dela Cruz', email: 'maria@example.com', registerIntent: true })
 })
 
-test('voice login extracts only an email and rejects incomplete account details', async () => {
-  const { parseAuthVoiceDetails } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
-  assert.deepEqual(parseAuthVoiceDetails('juan at example dot com', false), { email: 'juan@example.com' })
-  assert.equal(parseAuthVoiceDetails('no email provided', false), null)
-  assert.deepEqual(parseAuthVoiceDetails('maria at example dot com', true), { fullName: '', email: 'maria@example.com' })
+test('voice registration accepts name and email in either order and permits partial details', async () => {
+  const { authVoiceResult } = await import(pathToFileURL(path.resolve('ai/auth-voice.mjs')).href)
+  const payload = value => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] })
+  assert.deepEqual(authVoiceResult(payload({
+    fullName: 'نور أحمد', email: 'noor@example.com', registerIntent: false, confidence: 0.99,
+  }), 'details'), {
+    fullName: 'نور أحمد', email: 'noor@example.com', registerIntent: false,
+  })
+  assert.deepEqual(authVoiceResult(payload({
+    fullName: '', email: 'noor@example.com', registerIntent: false, confidence: 0.99,
+  }), 'details'), {
+    fullName: '', email: 'noor@example.com', registerIntent: false,
+  })
+  assert.throws(() => authVoiceResult(payload({
+    fullName: '', email: '', registerIntent: false, confidence: 0.99,
+  }), 'details'), error => error.status === 422)
+  assert.throws(() => authVoiceResult(payload({
+    fullName: '', email: 'not-an-email', registerIntent: false, confidence: 0.99,
+  }), 'details'), error => error.status === 422)
+  assert.throws(() => authVoiceResult(payload({
+    fullName: 'Maria Dela Cruz', email: '', registerIntent: false, confidence: 0.2,
+  }), 'details'), error => error.status === 422)
 })
 
-test('voice registration accepts Taglish cues and preserves non-Latin names', async () => {
-  const { parseAuthVoiceDetails, parseAuthVoiceName } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
-  assert.deepEqual(
-    parseAuthVoiceDetails('Ang pangalan ko ay Maria Dela Cruz at email ko ay maria dot dela cruz at gmail dot com', true),
-    { fullName: 'Maria Dela Cruz', email: 'maria.delacruz@gmail.com' },
-  )
-  assert.deepEqual(
-    parseAuthVoiceDetails('نور أحمد, noor at example dot com', true),
-    { fullName: 'نور أحمد', email: 'noor@example.com' },
-  )
-  assert.equal(parseAuthVoiceName('Ang pangalan ko ay Maria Dela Cruz'), 'Maria Dela Cruz')
-  assert.equal(parseAuthVoiceName('My full name is Maria Dela Cruz'), 'Maria Dela Cruz')
-  assert.equal(parseAuthVoiceName('Me llamo María García'), 'María García')
-  assert.equal(parseAuthVoiceName('我叫李小明'), '李小明')
-  assert.equal(parseAuthVoiceName('!!!'), null)
-})
-
-test('voice authentication requires a clear spoken submit command', async () => {
-  const { isAuthVoiceConfirmation } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
-  assert.equal(isAuthVoiceConfirmation('Register.', 'register'), true)
-  assert.equal(isAuthVoiceConfirmation('create account', 'register'), true)
-  assert.equal(isAuthVoiceConfirmation('sign up', 'register'), true)
-  assert.equal(isAuthVoiceConfirmation('signup', 'register'), true)
-  assert.equal(isAuthVoiceConfirmation('login!', 'login'), true)
-  assert.equal(isAuthVoiceConfirmation('do not register', 'register'), false)
-  assert.equal(isAuthVoiceConfirmation('sign in', 'register'), false)
-})
-
-test('voice AI requests send only the stage and recognized transcript', async () => {
+test('voice signup sends recorded audio while login sends only its transcript', async () => {
   const { requestAuthVoiceParse } = await import(pathToFileURL(path.resolve('src/lib/auth-voice.mjs')).href)
   const originalFetch = global.fetch
   let requestBody
@@ -58,8 +55,8 @@ test('voice AI requests send only the stage and recognized transcript', async ()
       : { fullName: 'Maria Dela Cruz' })
   }
   try {
-    assert.deepEqual(await requestAuthVoiceParse('name', 'Maria Dela Cruz'), { fullName: 'Maria Dela Cruz' })
-    assert.deepEqual(requestBody, { stage: 'name', transcript: 'Maria Dela Cruz' })
+    assert.deepEqual(await requestAuthVoiceParse('details', { audioMime: 'audio/webm', audioBase64: 'YQ==' }), { fullName: 'Maria Dela Cruz' })
+    assert.deepEqual(requestBody, { stage: 'details', audioMime: 'audio/webm', audioBase64: 'YQ==' })
     assert.deepEqual(await requestAuthVoiceParse('login', 'i-login mo ako sa maria at example dot com'), {
       intent: 'login', email: 'maria@example.com',
     })
@@ -88,7 +85,7 @@ test('voice AI request errors retain their HTTP status for useful retry feedback
   const originalFetch = global.fetch
   global.fetch = async () => Response.json({ error: 'Try again later.' }, { status: 429 })
   try {
-    await assert.rejects(requestAuthVoiceParse('email', 'maria@example.com'), error => {
+    await assert.rejects(requestAuthVoiceParse('login', 'maria@example.com'), error => {
       assert.equal(error.status, 429)
       assert.equal(error.message, 'Try again later.')
       return true

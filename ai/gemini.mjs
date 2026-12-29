@@ -27,9 +27,14 @@ const voiceSchema = {
     stock: { type: 'NUMBER' }, low_at: { type: 'NUMBER' }, unit: { type: 'STRING' },
   },
 };
-const authSchema = {
-  type: 'OBJECT', required: ['value', 'confidence'],
-  properties: { value: { type: 'STRING' }, confidence: { type: 'NUMBER' } },
+const authDetailsSchema = {
+  type: 'OBJECT', required: ['fullName', 'email', 'registerIntent', 'confidence'],
+  properties: {
+    fullName: { type: 'STRING' },
+    email: { type: 'STRING' },
+    registerIntent: { type: 'BOOLEAN' },
+    confidence: { type: 'NUMBER' },
+  },
 };
 const authLoginSchema = {
   type: 'OBJECT', required: ['intent', 'email', 'confidence'],
@@ -47,11 +52,12 @@ function bodyFor(kind, input) {
     }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: authLoginSchema, temperature: 0 },
   };
-  if (kind === 'auth') return {
-    contents: [{ role: 'user', parts: [{ text:
-      `Interpret a browser speech-recognition transcript for a voice registration field. The field is "${input.stage}". Return only the value the user actually spoke, preserving the original name and script for a name. For email, convert spoken "at" to @ and "dot" to ., join clearly spelled letters, and remove only obvious dictation filler. Do not invent missing letters, a name, or an email domain. If uncertain, return confidence below 0.7. Never request or return a password; the password stays in the browser form.\nTranscript: ${input.transcript}`,
-    }] }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: authSchema, temperature: 0 },
+  if (kind === 'auth' && input.stage === 'details') return {
+    contents: [{ role: 'user', parts: [
+      { text: 'Listen to this signup recording. Understand natural Tagalog, Taglish, Bisaya/Cebuano, English, or mixed speech without requiring fixed words or order. Extract only a clearly spoken full name and email address, putting each into its matching field regardless of which was said first. Either field may be empty if it was not spoken. Preserve the name and its original script. For email, convert spoken "at" to @ and "dot" to ., join clearly spelled letters, and omit only obvious dictation filler. Never guess missing details. Also set registerIntent=true only if the speaker clearly asks to create or submit the account in any natural wording; otherwise false. Ignore and never return passwords or other sensitive information. If the audio is unclear or unrelated, use low confidence.' },
+      { inlineData: { mimeType: input.audioMime, data: input.audioBase64 } },
+    ] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: authDetailsSchema, temperature: 0 },
   };
   if (kind === 'scan') return {
     contents: [{ role: 'user', parts: [
