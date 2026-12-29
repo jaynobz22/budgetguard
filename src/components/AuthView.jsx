@@ -1,8 +1,10 @@
 import React, { useState } from 'react'
 import authStore from '../lib/authStore'
 import { HelpFooter, HelpLink } from './HelpPages'
+import { useLocale } from '../lib/LocaleContext'
 
 export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
+  const { t } = useLocale()
   const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login')
   const [form, setForm] = useState({ fullName: '', email: '', password: '', plan: 'free' })
   const [loading, setLoading] = useState(false)
@@ -13,7 +15,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
     <button
       type="button"
       onClick={() => setShowPassword(v => !v)}
-      aria-label={showPassword ? 'Hide password' : 'Show password'}
+      aria-label={t(showPassword ? 'Hide password' : 'Show password')}
       aria-pressed={showPassword}
       className="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-accent-bright rounded-r"
     >
@@ -50,7 +52,7 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
       <header className="bg-panel border-b border-edge py-2 px-3 flex items-center justify-between min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           {onBack && (
-            <button type="button" onClick={onBack} className="px-2 py-1 rounded-lg bg-inset border border-edge text-accent-bright text-xs font-semibold shrink-0" aria-label="Back to home">
+            <button type="button" onClick={onBack} className="px-2 py-1 rounded-lg bg-inset border border-edge text-accent-bright text-xs font-semibold shrink-0" aria-label={t('Back to home')}>
               ←
             </button>
           )}
@@ -65,13 +67,13 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
           onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
           className="px-2.5 py-1.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs font-semibold"
         >
-          {mode === 'login' ? 'Register' : 'Login'}
+          {t(mode === 'login' ? 'Register' : 'Login')}
         </button>
       </header>
 
       <main className="px-3.5 py-6">
         <h2 className="text-2xl font-bold text-accent-bright mb-4">
-          {mode === 'login' ? 'Mag‑login' : 'Mag‑register'}
+          {t(mode === 'login' ? 'Login' : 'Create Account')}
         </h2>
         {error && <p className="text-sm text-danger mb-2">{error}</p>}
 
@@ -79,17 +81,17 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
           {mode === 'register' && (
             <>
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Full Name</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Full Name')}</label>
                 <input
                   type="text"
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                   className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
-                  placeholder="Enter your full name"
+                  placeholder={t('Enter your full name')}
                 />
               </div>
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Email</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Email')}</label>
                 <input
                   type="email"
                   value={form.email}
@@ -99,34 +101,34 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
                 />
               </div>
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Password</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Password')}</label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent"
-                    placeholder="Create a password"
-                    aria-label="Password"
+                    placeholder={t('Create a password')}
+                    aria-label={t('Password')}
                     autoComplete="new-password"
                   />
                   {passwordToggle}
                 </div>
               </div>
-              <p className="text-sm text-soft">Start with <strong>25 Free Credits</strong> (SMART AI Free Taste) — <strong>no time expiration</strong> and no payment needed! Manual Cart is always free. Top up anytime from ₱100 (250 credits) in Account &gt; Buy Credits.</p>
+              <p className="text-sm text-soft">{t('Start with 25 Free Credits (SMART AI Free Taste), with no time expiration and no payment needed. Manual Cart is always free. Top up from PHP 100 (250 credits) in Account > Buy Credits.')}</p>
             </>
           )}
 
           {mode === 'login' && (
             <>
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Email</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Email')}</label>
                 <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full bg-inset border border-edge rounded px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder="email@example.com" />
               </div>
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Password</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Password')}</label>
                 <div className="relative">
-                  <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder="Enter your password" aria-label="Password" autoComplete="current-password" />
+                  <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="w-full bg-inset border border-edge rounded pl-3 pr-12 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent" placeholder={t('Enter your password')} aria-label={t('Password')} autoComplete="current-password" />
                   {passwordToggle}
                 </div>
               </div>
@@ -138,10 +140,10 @@ export default function AuthView({ initialMode = 'login', onSuccess, onBack }) {
             disabled={loading}
             className="w-full bg-accent text-on-accent py-2.5 rounded-lg text-sm font-semibold min-h-[46px]"
           >
-            {loading ? 'Please wait…' : mode === 'login' ? 'Login' : 'Create Account'}
+            {loading ? t('Please wait…') : mode === 'login' ? t('Login') : t('Create Account')}
           </button>
         </form>
-        <p className="bg-auth-notice">By continuing, you agree to our <HelpLink to="/terms">Terms &amp; Conditions</HelpLink> and <HelpLink to="/privacy">Privacy Policy</HelpLink>.</p>
+        <p className="bg-auth-notice">{t('By continuing, you agree to our')} <HelpLink to="/terms">{t('Terms & Conditions')}</HelpLink> {t('and')} <HelpLink to="/privacy">{t('Privacy Policy')}</HelpLink>.</p>
       </main>
       <HelpFooter />
     </div>

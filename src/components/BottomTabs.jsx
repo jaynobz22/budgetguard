@@ -1,3 +1,5 @@
+import { useLocale } from '../lib/LocaleContext'
+
 const appPaths = {
   cart: <><path d="M3 3h2l3 12h10l3-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></>,
   scan: <><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 8v8m3-8v8m4-8v8m3-8v8"/></>,
@@ -13,8 +15,9 @@ const appLabels = {
 }
 
 export default function BottomTabs({ active, onChange }) {
+  const { t } = useLocale()
   return (
-    <nav className="bg-bottom-tabs" aria-label="Shopping navigation">
+    <nav className="bg-bottom-tabs" aria-label={t('Shopping navigation')}>
       {['cart', 'scan', 'prices', 'account'].map(tab => (
         <button
           key={tab}
@@ -25,13 +28,12 @@ export default function BottomTabs({ active, onChange }) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {appPaths[tab]}
           </svg>
-          <span>{appLabels[tab]}</span>
+          <span>{t(appLabels[tab])}</span>
         </button>
       ))}
     </nav>
   )
 }
-
 const landingPaths = {
   home: <><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></>,
   guide: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M8 7h8M8 11h8"/></>,
@@ -47,8 +49,9 @@ const landingLabels = {
 }
 
 export function LandingTabs({ active, onChange }) {
+  const { t } = useLocale()
   return (
-    <nav className="bg-bottom-tabs" aria-label="Homepage navigation">
+    <nav className="bg-bottom-tabs" aria-label={t('Homepage navigation')}>
       {['home', 'guide', 'faq', 'legal'].map(tab => (
         <button
           key={tab}
@@ -59,7 +62,7 @@ export function LandingTabs({ active, onChange }) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {landingPaths[tab]}
           </svg>
-          <span>{landingLabels[tab]}</span>
+          <span>{t(landingLabels[tab])}</span>
         </button>
       ))}
     </nav>

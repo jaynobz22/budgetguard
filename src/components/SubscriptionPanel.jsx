@@ -3,6 +3,7 @@ import { HelpLink } from './HelpPages'
 import { AffiliateAdmin } from './AffiliatePanel'
 import { CREDIT_PACKS } from '../../payments/rules.mjs'
 import { CRYPTO_NETWORKS, REDOTPAY_REFERRAL_URL, REDOTPAY_REFERRAL_CODE } from '../../payments/crypto.mjs'
+import { useLocale } from '../lib/LocaleContext'
 
 async function api(path, { key, ...options } = {}) {
   const token = key || localStorage.getItem('budgetGuard_token') || ''
@@ -28,6 +29,16 @@ const formatCredits = value => (Number(value) || 0).toLocaleString('en-PH')
 const paypalPrice = pack => Number(pack.paypalPrice)
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
 const PACK_LIST = Object.values(CREDIT_PACKS)
+function paymentAmount(payment) {
+  const amount = Number(payment?.charged_amount ?? payment?.amount) || 0
+  const currency = payment?.currency || 'PHP'
+  if (currency === 'USDT') return `${amount.toFixed(2)} USDT`
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency, minimumFractionDigits: 2 }).format(amount)
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`
+  }
+}
 const LEGACY_LABELS = { pro: 'Pro (Legacy)', premium: 'Premium (Legacy)', smart_ai: 'SMART AI (Legacy)' }
 const packLabel = id => CREDIT_PACKS[id]?.label || LEGACY_LABELS[id] || 'Credit Pack'
 function cryptoPayment(reference) {
@@ -43,10 +54,12 @@ function cryptoPayment(reference) {
 }
 
 function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, onPayPalSuccess, onCryptoSuccess }) {
+  const { country, checkoutAvailable, formatCurrency, t } = useLocale()
   const [tab, setTab] = useState(initialTab)
   const [reference, setReference] = useState('')
   const [paidOn, setPaidOn] = useState(today())
   const [ppConfig, setPpConfig] = useState(null)
+  const [paypalPricing, setPaypalPricing] = useState(null)
   const [ppLoading, setPpLoading] = useState(false)
   const [ppError, setPpError] = useState('')
   const [cryptoNetwork, setCryptoNetwork] = useState('trc20')
@@ -59,6 +72,33 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
   const [copiedAddress, setCopiedAddress] = useState(false)
   const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter
   const cryptoEligible = pack.price >= 500
+  const qrEligible = country === 'PH'
+  const paypalCurrency = country === 'PH' ? 'PHP' : 'USD'
+  const formatPaypalAmount = amount => new Intl.NumberFormat(document.documentElement.lang || 'en', {
+    style: 'currency',
+    currency: paypalCurrency,
+    minimumFractionDigits: 2,
+  }).format(Number(amount) || 0)
+  const paypalQuote = country === 'PH'
+    ? { amount: paypalPrice(pack), currency: 'PHP', localEstimate: paypalPrice(pack) }
+    : paypalPricing?.prices?.[pack.id]
+
+  useEffect(() => {
+    if (!qrEligible && tab === 'qr') setTab('paypal')
+  }, [qrEligible, tab])
+
+  useEffect(() => {
+    if (tab !== 'paypal' || country === 'PH') {
+      setPaypalPricing(null)
+      return
+    }
+    let cancelled = false
+    setPpError('')
+    api(`/api/paypal/pricing?country=${encodeURIComponent(country)}`)
+      .then(data => { if (!cancelled) setPaypalPricing(data) })
+      .catch(error => { if (!cancelled) setPpError(error.message) })
+    return () => { cancelled = true }
+  }, [tab, country])
 
   function renderPayPalButton() {
     const container = document.getElementById('paypal-button-container')
@@ -69,7 +109,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
         createOrder: async () => {
           const result = await api('/api/paypal/create-order', {
             method: 'POST',
-            body: JSON.stringify({ pack: pack.id }),
+            body: JSON.stringify({ pack: pack.id, country }),
           })
           return result.id
         },
@@ -78,7 +118,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
           try {
             const result = await api('/api/paypal/capture-order', {
               method: 'POST',
-              body: JSON.stringify({ orderId: data.orderID, pack: pack.id }),
+              body: JSON.stringify({ orderId: data.orderID, pack: pack.id, country }),
             })
             onPayPalSuccess(result)
           } catch (e) {
@@ -110,44 +150,39 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
   useEffect(() => {
     if (tab !== 'paypal') return
     if (ppConfig) {
-      if (!ppConfig.clientId || !window.paypal) return
-      const frame = requestAnimationFrame(renderPayPalButton)
-      return () => cancelAnimationFrame(frame)
+      if (!ppConfig.clientId) return
+      const existing = document.getElementById('paypal-sdk-script')
+      if (existing?.dataset.currency === paypalCurrency && window.paypal) {
+        const frame = requestAnimationFrame(renderPayPalButton)
+        return () => cancelAnimationFrame(frame)
+      }
+      if (existing) existing.remove()
+      window.paypal = undefined
+      setPpLoading(true)
+      const script = document.createElement('script')
+      script.id = 'paypal-sdk-script'
+      script.dataset.currency = paypalCurrency
+      script.src = `https://www.paypal.com/sdk/js?client-id=${ppConfig.clientId}&currency=${paypalCurrency}`
+      script.async = true
+      script.onload = () => { requestAnimationFrame(renderPayPalButton); setPpLoading(false) }
+      script.onerror = () => { setPpError('Could not load PayPal checkout. Please try again.'); setPpLoading(false) }
+      document.body.appendChild(script)
+      return () => {
+        script.onload = null
+        script.onerror = null
+      }
     }
 
     let cancelled = false
     setPpLoading(true)
     api('/api/paypal/config')
-      .then(data => {
-        if (cancelled) return
-        setPpConfig(data)
-        if (!data.clientId) return
-
-        const scriptId = 'paypal-sdk-script'
-        const existing = document.getElementById(scriptId)
-        if (existing) {
-          if (window.paypal) requestAnimationFrame(renderPayPalButton)
-          else existing.addEventListener('load', renderPayPalButton, { once: true })
-          return
-        }
-        const script = document.createElement('script')
-        script.id = scriptId
-        script.src = `https://www.paypal.com/sdk/js?client-id=${data.clientId}&currency=PHP`
-        script.async = true
-        script.onload = () => requestAnimationFrame(renderPayPalButton)
-        script.onerror = () => setPpError('Could not load PayPal checkout. Please try again.')
-        document.body.appendChild(script)
-      })
-      .catch(error => {
-        if (!cancelled) setPpError(error.message)
-      })
-      .finally(() => {
-        if (!cancelled) setPpLoading(false)
-      })
+      .then(data => { if (!cancelled) setPpConfig(data) })
+      .catch(error => { if (!cancelled) setPpError(error.message) })
+      .finally(() => { if (!cancelled) setPpLoading(false) })
     return () => {
       cancelled = true
     }
-  }, [tab, ppConfig])
+  }, [tab, ppConfig, paypalCurrency])
 
   useEffect(() => {
     if (tab !== 'crypto' || !cryptoEligible) return
@@ -157,7 +192,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
     setCryptoQuote(null)
     api('/api/crypto/quote', {
       method: 'POST',
-      body: JSON.stringify({ pack: pack.id, network: cryptoNetwork }),
+      body: JSON.stringify({ pack: pack.id, network: cryptoNetwork, country }),
     })
       .then(data => {
         if (!cancelled) setCryptoQuote(data)
@@ -169,7 +204,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
         if (!cancelled) setCryptoLoading(false)
       })
     return () => { cancelled = true }
-  }, [tab, pack.id, cryptoNetwork, cryptoRefresh])
+  }, [tab, pack.id, cryptoNetwork, cryptoRefresh, country])
 
   async function submitCrypto(event) {
     event.preventDefault()
@@ -179,7 +214,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
     try {
       const result = await api('/api/crypto/verify', {
         method: 'POST',
-        body: JSON.stringify({ quoteId: cryptoQuote.quoteId, txHash: cryptoHash }),
+        body: JSON.stringify({ quoteId: cryptoQuote.quoteId, txHash: cryptoHash, country }),
       })
       onCryptoSuccess(result)
     } catch (error) {
@@ -202,24 +237,28 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
     <div className="bg-pay-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
       <div className="bg-pay-dialog bg-payment" role="dialog" aria-modal="true" aria-labelledby="bg-pay-title" style={{ maxWidth: '520px' }}>
         <button type="button" className="bg-pay-close" onClick={onClose} aria-label="Close payment">×</button>
-        <h2 id="bg-pay-title">Buy {pack.label}</h2>
+        <h2 id="bg-pay-title">{t('Buy')} {pack.label}</h2>
         <div className={`bg-subtabs ${cryptoEligible ? 'bg-subtabs-grid' : 'bg-subtabs-2'} bg-pay-methods`} role="tablist" aria-label="Payment options">
-          <button type="button" role="tab" aria-selected={tab === 'qr'} onClick={() => setTab('qr')}>
-            QR Payment <span>{PESO(pack.price)} · Manual</span>
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
-            PayPal / Card <span>{MONEY(paypalPrice(pack))} · Instant</span>
-          </button>
-          {cryptoEligible && (
+          {qrEligible && <button type="button" role="tab" aria-selected={tab === 'qr'} onClick={() => setTab('qr')}>
+            {t('QR Payment')} <span>{formatCurrency(pack.price)} · {t('Manual')}</span>
+          </button>}
+          {checkoutAvailable && <button type="button" role="tab" aria-selected={tab === 'paypal'} onClick={() => setTab('paypal')}>
+            {t('PayPal / Card')} <span>{paypalQuote ? `${formatPaypalAmount(paypalQuote.amount)} · ${t('Instant')}` : t('Loading price…')}</span>
+          </button>}
+          {cryptoEligible && checkoutAvailable && (
             <button type="button" role="tab" aria-selected={tab === 'crypto'} onClick={() => setTab('crypto')}>
-              Crypto <span>USDT · TRC20 / Solana</span>
+              {t('Crypto')} <span>USDT · TRC20 / Solana</span>
             </button>
           )}
         </div>
-        {tab === 'paypal' ? (
+        {!checkoutAvailable ? (
+          <p role="status" className="text-soft">{t('No checkout is available for this country.')}</p>
+        ) : tab === 'paypal' ? (
           <>
-            <p className="bg-payment-price">{MONEY(paypalPrice(pack))} total <span>{formatCredits(pack.credits)} Credits · Instant Automatic Top-Up</span></p>
-            <p className="text-sm font-semibold text-accent mb-3">PayPal processing fee: {MONEY(paypalPrice(pack) - pack.price)}. Ito ang dagdag para matanggap ang buong halaga ng pack; instant ang credits pagkatapos magbayad.</p>
+            <p className="bg-payment-price">{paypalQuote ? formatPaypalAmount(paypalQuote.amount) : t('Loading price…')} <span>{formatCredits(pack.credits)} {t('Credits')} · {t('Instant Automatic Top-Up')}</span></p>
+            {country === 'PH'
+              ? <p className="text-sm font-semibold text-accent mb-3">{t('PayPal processing fee')}: {formatCurrency(paypalPrice(pack) - pack.price)}. {t('Credits are added instantly after successful payment.')}</p>
+              : <p className="text-sm font-semibold text-accent mb-3">{t('Charged in USD; local estimate')}: {paypalQuote ? formatCurrency(paypalQuote.localEstimate) : '—'}{paypalPricing?.rateUpdatedAt ? ` · ${t('FX updated')} ${new Date(paypalPricing.rateUpdatedAt).toLocaleDateString()}` : ''}. {t('International PayPal fee gross-up uses 4.40% + US$0.30; actual conversion or account fees may differ.')}</p>}
             <p className="text-soft mb-4">Pay securely with PayPal balance, Visa, Mastercard, or local GCash/Maya debit &amp; credit cards. Credits will be added instantly upon payment success.</p>
             {ppLoading && <p className="text-soft">Loading PayPal Secure Checkout…</p>}
             {ppError && <p role="alert" className="mb-3">{ppError}</p>}
@@ -268,18 +307,18 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
           </>
         ) : (
           <>
-            <p className="bg-payment-price">{PESO(pack.price)} <span>{formatCredits(pack.credits)} Credits · No Expiration</span></p>
+            <p className="bg-payment-price">{formatCurrency(pack.price)} <span>{formatCredits(pack.credits)} {t('Credits')} · {t('No Expiration')}</span></p>
             <p className="text-sm font-semibold text-accent mb-2">Walang dagdag na fee. Manual approval pagkatapos ma-verify ang payment.</p>
             <img src="/gotyme-payment.jpeg" width="458" height="437" alt="BudgetGuard GoTyme InstaPay payment QR" className="bg-payment-qr" />
             <a href="/gotyme-payment.jpeg" download="BudgetGuard-payment-QR.jpeg" className="bg-primary-button bg-qr-download">Download QR</a>
             <ol className="bg-pay-steps">
               <li>Scan this QR with GCash, Maya or your bank app. Or download it, then use your app’s “Scan QR” screen.</li>
-              <li>Check the recipient your app shows, then send exactly {PESO(pack.price)}.</li>
+              <li>Check the recipient your app shows, then send exactly {formatCurrency(pack.price)}.</li>
               <li>Type the reference number of your payment below and submit.</li>
             </ol>
             <form onSubmit={event => {
               event.preventDefault()
-              onSubmit({ plan: pack.id, pack: pack.id, reference, paidOn })
+              onSubmit({ plan: pack.id, pack: pack.id, reference, paidOn, country })
             }}>
               <label className="bg-field">Payment reference number
                 <input value={reference} onChange={event => setReference(event.target.value)} minLength={6} maxLength={80} required autoComplete="off" />
@@ -289,7 +328,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
               </label>
               {error && <p role="alert">{error}</p>}
               <button className="bg-primary-button" disabled={busy} type="submit">
-                {busy ? 'Submitting…' : `I have paid ${PESO(pack.price)} (${formatCredits(pack.credits)} Credits)`}
+                {busy ? t('Submitting…') : `${t('I have paid')} ${formatCurrency(pack.price)} (${formatCredits(pack.credits)} ${t('Credits')})`}
               </button>
             </form>
             <p className="text-soft mt-3">{formatCredits(pack.credits)} credits (no expiration) are added after the owner verifies your bank transfer. Never share a PIN, OTP or password.</p>
@@ -301,6 +340,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
 }
 
 export default function SubscriptionPanel({ user, onUser, requestedPlan, onRequestHandled }) {
+  const { country, checkoutAvailable, formatCurrency, t } = useLocale()
   const [payments, setPayments] = useState([])
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -309,6 +349,23 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
   const [notice, setNotice] = useState('')
   const [payPack, setPayPack] = useState(null)
   const [payMethod, setPayMethod] = useState('qr')
+  const [countryPricing, setCountryPricing] = useState(null)
+  const [countryPricingError, setCountryPricingError] = useState('')
+
+  useEffect(() => {
+    if (country === 'PH' || !checkoutAvailable) {
+      setCountryPricing(null)
+      setCountryPricingError('')
+      return
+    }
+    let cancelled = false
+    setCountryPricing(null)
+    setCountryPricingError('')
+    api(`/api/paypal/pricing?country=${encodeURIComponent(country)}`)
+      .then(data => { if (!cancelled) setCountryPricing(data) })
+      .catch(error => { if (!cancelled) setCountryPricingError(error.message) })
+    return () => { cancelled = true }
+  }, [country, checkoutAvailable])
 
   async function load() {
     setBusy(true)
@@ -335,11 +392,11 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
     if (!requestedPlan || !ready) return
     if (!pending) {
       setPayError('')
-      setPayMethod('qr')
+      setPayMethod(country === 'PH' ? 'qr' : 'paypal')
       setPayPack(CREDIT_PACKS[requestedPlan] ? requestedPlan : 'negosyo')
     }
     onRequestHandled?.()
-  }, [requestedPlan, ready])
+  }, [requestedPlan, ready, country])
 
   async function submit(input) {
     setBusy(true)
@@ -360,10 +417,18 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
 
   const credits = Math.max(0, Number(user?.credits) || 0)
   const unlimited = user?.unlimitedCredits === true
+  const packDisplayPrice = pack => country === 'PH'
+    ? formatCurrency(pack.price)
+    : countryPricing?.prices?.[pack.id]
+      ? formatCurrency(countryPricing.prices[pack.id].localEstimate)
+      : !checkoutAvailable || countryPricingError
+        ? t('Unavailable')
+        : t('Loading price…')
+  const canStartPaypal = checkoutAvailable && (country === 'PH' || Boolean(countryPricing))
   return (
     <section className="bg-shopping-panel bg-payment" aria-label="Buy Credits">
-      <p className="bg-payment-kicker">PAY-AS-YOU-GO · NO SUBSCRIPTIONS</p>
-      <h2>Buy Credits</h2>
+      <p className="bg-payment-kicker">{t('PAY-AS-YOU-GO · NO SUBSCRIPTIONS')}</p>
+      <h2>{t('Buy Credits')}</h2>
       <p className="bg-payment-status">
         <strong>Balance: {unlimited ? 'Unlimited Credits' : `${credits.toLocaleString('en-PH')} ${credits === 1 ? 'credit' : 'credits'}`}</strong> · No Expiration.{' '}
         {unlimited || credits > 0
@@ -372,7 +437,10 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
       </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {pending && <p className="bg-payment-status">Your {PESO(pending.amount)} payment for {packLabel(pending.plan)} is waiting for confirmation. Do not send another payment.</p>}
+      {!checkoutAvailable && <p role="status" className="bg-payment-status">{t('No checkout is available for this country.')}</p>}
+      {countryPricingError && <p role="alert">{countryPricingError}</p>}
+      {country !== 'PH' && checkoutAvailable && <p className="bg-payment-status">{t('PayPal is charged in USD. The amount shown in your selected currency is an estimate; your payment provider may display a different conversion.')}</p>}
+      {pending && <p className="bg-payment-status">Your {paymentAmount(pending)} payment for {packLabel(pending.plan)} is waiting for confirmation. Do not send another payment.</p>}
       <div className="bg-aff-card" aria-label="Credit rates">
         <h3>How credits work</h3>
         <p>Manual Item Entry &amp; Barcode Lookup: <strong>0 credits (Always FREE)</strong></p>
@@ -389,19 +457,19 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
           return (
             <li key={pack.id} className={`bg-plan-card ${pack.badge ? 'is-featured' : ''}`} data-current={Boolean(pack.badge)} aria-label={pack.label}>
               {pack.badge && <p className="bg-pack-badge">{pack.badge}</p>}
-              <div className="bg-plan-head"><h3>{pack.label}</h3><p className="bg-plan-price">{PESO(pack.price)} <span>/ {pack.perCredit}</span></p></div>
+              <div className="bg-plan-head"><h3>{pack.label}</h3><p className="bg-plan-price">{packDisplayPrice(pack)} <span>{country === 'PH' ? `/ ${pack.perCredit}` : t('estimated PayPal total')}</span></p></div>
               <p className="bg-pack-credits"><strong>{formatCredits(pack.credits)} Credits</strong> <span>({breakdown})</span></p>
               <div className="bg-pack-pills"><span>No Expiration</span><span>Unlocks All Pro &amp; Store Features</span></div>
               <p className="text-soft">{pack.idealFor}</p>
-              <button type="button" className="bg-primary-button" disabled={!ready || busy || !!pending} onClick={() => {
+              <button type="button" className="bg-primary-button" disabled={!ready || busy || !!pending || !canStartPaypal} onClick={() => {
                 setPayError('')
                 setNotice('')
-                setPayMethod('qr')
+                setPayMethod(country === 'PH' ? 'qr' : 'paypal')
                 setPayPack(pack.id)
               }}>
-                Buy {pack.label} · {PESO(pack.price)}
+                {t('Buy')} {pack.label} · {packDisplayPrice(pack)}
               </button>
-              {pack.price >= 500 && (
+              {pack.price >= 500 && checkoutAvailable && (
                 <button type="button" className="bg-secondary-button bg-crypto-plan-button" disabled={!ready || busy || !!pending} onClick={() => {
                   setPayError('')
                   setNotice('')
@@ -415,14 +483,14 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
           )
         })}
       </ul>
-      <p className="text-soft">You top up manually each time; nothing is deducted automatically. Credits never expire and carry over across every top-up. <HelpLink to="/guide">Read the BudgetGuard guide</HelpLink>.</p>
-      <button className="bg-secondary-button" onClick={load} disabled={busy}>{busy ? 'Checking payment status…' : 'Refresh payment status'}</button>
-      <h3>Top-up history</h3>
-      {payments.length === 0 ? <p>No top-up requests yet.</p> : (
+      <p className="text-soft">{t('You top up manually each time; nothing is deducted automatically. Credits never expire and carry over across every top-up.')} <HelpLink to="/guide">{t('Read the BudgetGuard guide')}</HelpLink>.</p>
+      <button className="bg-secondary-button" onClick={load} disabled={busy}>{busy ? t('Checking payment status…') : t('Refresh payment status')}</button>
+      <h3>{t('Top-up history')}</h3>
+      {payments.length === 0 ? <p>{t('No top-up requests yet.')}</p> : (
         <ul className="bg-payment-history">
           {payments.map(payment => (
             <li key={payment.id}>
-              <strong>{payment.status.toUpperCase()} · {packLabel(payment.plan)} · ₱{Number(payment.amount || 0).toFixed(2)}
+              <strong>{payment.status.toUpperCase()} · {packLabel(payment.plan)} · {paymentAmount(payment)}
                 {Number(payment.credits_granted) > 0 ? ` (+${formatCredits(payment.credits_granted)} credits)` : ''}
               </strong>
               <p>Reference: {payment.reference}</p>
@@ -537,7 +605,7 @@ export function PaymentAdmin({ user, embedded = false }) {
   const pendingCount = pendingPayments.length
 
   async function quickApprove(payment) {
-    if (!window.confirm(`Approve ₱${Number(payment.amount || 0).toFixed(2)} payment for ${payment.full_name || payment.email}?`)) return
+    if (!window.confirm(`Approve ${paymentAmount(payment)} payment for ${payment.full_name || payment.email}?`)) return
     setBusy(true)
     setError('')
     try {
@@ -559,7 +627,7 @@ export function PaymentAdmin({ user, embedded = false }) {
     const pack = CREDIT_PACKS[selected.plan]
     const grantText = pack ? `${formatCredits(pack.credits)} credits (${pack.label})` : packLabel(selected.plan)
     const confirmation = status === 'approved'
-      ? `Approve this verified ₱${Number(selected.amount || 0).toFixed(2)} payment and grant ${grantText}?`
+      ? `Approve this verified ${paymentAmount(selected)} payment and grant ${grantText}?`
       : 'Reject this payment request?'
     if (!window.confirm(confirmation)) return
     setBusy(true)
@@ -618,7 +686,7 @@ export function PaymentAdmin({ user, embedded = false }) {
                   <ul className="space-y-2.5 list-none p-0 m-0">
                     {pendingPayments.map(payment => (
                       <li key={payment.id} className="p-2.5 rounded-lg bg-edge/10 border border-edge/30 text-xs">
-                        <div className="flex justify-between font-bold mb-1"><span>{payment.full_name || payment.email}</span><span className="text-accent">₱{Number(payment.amount || 0).toFixed(2)}</span></div>
+                        <div className="flex justify-between font-bold mb-1"><span>{payment.full_name || payment.email}</span><span className="text-accent">{paymentAmount(payment)}</span></div>
                         <p className="text-soft mb-1 m-0">Pack: {packLabel(payment.plan)} · {cryptoPayment(payment.reference)?.network || 'Ref'}: <strong>{payment.reference}</strong></p>
                         {cryptoPayment(payment.reference) && <a href={cryptoPayment(payment.reference).explorer} target="_blank" rel="noreferrer">Check on chain ↗</a>}
                         <p className="text-soft mb-2 m-0">Date: {date(payment.created_at)}</p>
@@ -674,11 +742,11 @@ export function PaymentAdmin({ user, embedded = false }) {
           {selected && (
             <section className="bg-help-section" aria-label="Review selected payment">
               <h2>Review {selected.reference}</h2>
-              <p>{selected.email} · {packLabel(selected.plan)} · ₱{Number(selected.amount || 0).toFixed(2)} · Payment date {String(selected.paid_on || '').slice(0, 10)}</p>
+              <p>{selected.email} · {packLabel(selected.plan)} · {paymentAmount(selected)} · Payment date {String(selected.paid_on || '').slice(0, 10)}</p>
               {cryptoPayment(selected.reference) && <p>Crypto network: {cryptoPayment(selected.reference).network} · <a href={cryptoPayment(selected.reference).explorer} target="_blank" rel="noreferrer">Open transaction in explorer ↗</a></p>}
               <label className="bg-verify"><input type="checkbox" checked={verified} onChange={event => setVerified(event.target.checked)} /> {cryptoPayment(selected.reference) ? 'I checked the transaction, network, recipient, amount and that it has not already been credited.' : 'I checked the bank record, amount, date and reference; this is not an already-used payment.'}</label>
               <label className="bg-field">Review note<input maxLength={300} value={note} onChange={event => setNote(event.target.value)} placeholder="Required for rejection" /></label>
-              <button disabled={!verified || busy} className="bg-primary-button" onClick={() => review('approved')}>Approve ₱{Number(selected.amount || 0).toFixed(2)} {packLabel(selected.plan)}</button>
+              <button disabled={!verified || busy} className="bg-primary-button" onClick={() => review('approved')}>Approve {paymentAmount(selected)} {packLabel(selected.plan)}</button>
               <button disabled={!verified || busy || !note.trim()} className="bg-secondary-button" onClick={() => review('rejected')}>Reject payment</button>
               <button className="bg-secondary-button" onClick={() => setSelected(null)}>Cancel review</button>
             </section>
@@ -691,7 +759,7 @@ export function PaymentAdmin({ user, embedded = false }) {
               <ul className="bg-payment-history">
                 {payments.map(payment => (
                   <li key={payment.id}>
-                    <strong>{String(payment.status || '').toUpperCase()} · {packLabel(payment.plan)} · ₱{Number(payment.amount || 0).toFixed(2)}
+                    <strong>{String(payment.status || '').toUpperCase()} · {packLabel(payment.plan)} · {paymentAmount(payment)}
                       {Number(payment.credits_granted) > 0 ? ` (+${formatCredits(payment.credits_granted)} credits)` : ''}
                     </strong>
                     <p>{payment.full_name} · {payment.email}</p>

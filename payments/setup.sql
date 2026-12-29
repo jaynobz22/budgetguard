@@ -32,11 +32,17 @@ END $setup$;
 ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'starter';
 ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS billing_period TEXT;
 ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS credits_granted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS charged_amount NUMERIC(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE bg_payments ADD COLUMN IF NOT EXISTS currency VARCHAR(8) NOT NULL DEFAULT 'PHP';
+UPDATE bg_payments SET charged_amount = amount WHERE charged_amount = 0;
 ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_amount_check;
 ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_plan_amount;
 ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_billing_period_check;
 ALTER TABLE bg_payments ADD CONSTRAINT bg_payments_billing_period_check
   CHECK (billing_period IS NULL OR billing_period IN ('month','year','topup'));
+ALTER TABLE bg_payments DROP CONSTRAINT IF EXISTS bg_payments_status_check;
+ALTER TABLE bg_payments ADD CONSTRAINT bg_payments_status_check
+  CHECK (status IN ('pending','approved','rejected','completed'));
 ALTER TABLE bg_payments ADD CONSTRAINT bg_payments_plan_amount
   CHECK (
     (plan = 'starter' AND amount = 100 AND credits_granted = 250 AND billing_period = 'topup')

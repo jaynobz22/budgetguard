@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
 const path = require('node:path');
-let db, worker, rules, cryptoRules;
+let db, worker, rules, cryptoRules, international;
 const key = 'test-only-owner-key-not-a-real-secret-12345';
 const env = { DATABASE_URL: 'test-only', PAYMENT_ADMIN_KEY:key };
 async function call(url, {method='GET', token='shopper-token', body, environment=env}={}) {
@@ -26,8 +26,10 @@ before(async()=> {
  globalThis.__paymentTestSql = async (chunks,...values)=> (await db.query(chunks.reduce((s,c,i)=>s+c+(i<values.length?'$'+(i+1):''),''),values)).rows;
  rules=await import(pathToFileURL(path.resolve('payments/rules.mjs')).href);
  cryptoRules=await import(pathToFileURL(path.resolve('payments/crypto.mjs')).href);
+ international=await import(pathToFileURL(path.resolve('payments/international.mjs')).href);
  const source=fs.readFileSync('worker.js','utf8').replace("import { neon } from '@neondatabase/serverless';",'const neon = () => globalThis.__paymentTestSql;').replace("'./payments/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/rules.mjs')).href)).replace("'./payments/crypto.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/crypto.mjs')).href)).replace("'./purchases/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('purchases/rules.mjs')).href)).replace("'./affiliates/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('affiliates/rules.mjs')).href)).replace("'./store/rules.mjs'",JSON.stringify(pathToFileURL(path.resolve('store/rules.mjs')).href)).replace("'./ai/server.mjs'",JSON.stringify(pathToFileURL(path.resolve('ai/server.mjs')).href));
- worker=(await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).default;
+ const sourceWithInternational=source.replace("'./payments/international.mjs'",JSON.stringify(pathToFileURL(path.resolve('payments/international.mjs')).href));
+ worker=(await import('data:text/javascript;base64,'+Buffer.from(sourceWithInternational).toString('base64'))).default;
 });
 after(async()=>{await db?.close();delete globalThis.__paymentTestSql;});
 test('Pay-As-You-Go Credit Packs unlock all features when credits > 0 and keep Manual + Read-Only views free at 0',()=>{
@@ -55,15 +57,46 @@ test('the server sets the amount and credits from the chosen pack and rejects un
  assert.deepEqual(rules.paymentInput({pack:'negosyo',reference:'ABC-124',paidOn:'2026-12-21',amount:1},now),{plan:'negosyo',pack:'negosyo',billingPeriod:'topup',amount:500,creditsGranted:1650,reference:'ABC-124',paidOn:'2026-12-21'});
  for (const plan of ['free','gold','pro','premium','',null,1]) assert.throws(()=>rules.paymentInput({plan,reference:'ABC-123',paidOn:'2026-12-21'},now));
 });
-test('PayPal checkout charges the exact domestic PHP amounts and grants the matching credits',()=>{
+test('PayPal checkout separates pack value from the exact domestic PHP charge',()=>{
  const now=new Date('2026-12-21T09:45:00Z');
- for (const [pack,amount,credits] of [['starter',119.05,250],['sulit',274.33,750],['negosyo',533.13,1650],['pakyaw',1050.72,3500]]) {
+ for (const [pack,amount,chargedAmount,credits] of [['starter',100,119.05,250],['sulit',250,274.33,750],['negosyo',500,533.13,1650],['pakyaw',1000,1050.72,3500]]) {
   const payment=rules.paypalPaymentInput({pack,orderId:`ORDER-${pack}`},now);
   assert.equal(payment.pack,pack);
   assert.equal(payment.amount,amount);
+  assert.equal(payment.chargedAmount,chargedAmount);
+  assert.equal(payment.currency,'PHP');
   assert.equal(payment.creditsGranted,credits);
  }
  assert.throws(()=>rules.paypalPaymentInput({pack:'not-a-pack',orderId:'ORDER-INVALID'}));
+});
+test('international PayPal fees are grossed up at 4.40% plus a USD 0.30 fixed fee',()=>{
+ const charge=international.internationalPaypalUsdPrice(500,58);
+ assert.equal(charge,9.34);
+ const net=charge*(1-0.044)-0.30;
+ assert.ok(net*58>=500);
+ assert.ok(((charge-0.01)*(1-0.044)-0.30)*58<500);
+ assert.equal(international.checkoutCountry('RU'),false);
+ assert.equal(international.checkoutCountry('US'),true);
+});
+test('international pricing endpoint returns USD PayPal charges and local estimates; Russia is blocked',async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async url=>{
+  assert.equal(String(url),'https://open.er-api.com/v6/latest/USD');
+  return new Response(JSON.stringify({
+   result:'success',base_code:'USD',rates:{PHP:58,EUR:0.92},
+   time_last_update_unix:Math.floor(Date.now()/1000),
+  }),{status:200});
+ };
+ let result;
+ try {
+  result=await call('/api/paypal/pricing?country=ES');
+ } finally { globalThis.fetch=originalFetch; }
+ assert.equal(result.status,200);
+ assert.equal(result.data.chargeCurrency,'USD');
+ assert.equal(result.data.currency,'EUR');
+ assert.equal(result.data.prices.negosyo.amount,9.34);
+ assert.equal(result.data.prices.negosyo.localEstimate,9.34*0.92);
+ assert.equal((await call('/api/paypal/pricing?country=RU')).status,403);
 });
 test('PayPal order creation uses the exact domestic PHP charge for each pack',async()=>{
  const originalFetch=globalThis.fetch, orders=[];
@@ -86,6 +119,73 @@ test('PayPal order creation uses the exact domestic PHP charge for each pack',as
  } finally { globalThis.fetch=originalFetch; }
  assert.deepEqual(orders.map(order=>Number(order.purchase_units[0].amount.value)),[119.05,274.33,533.13,1050.72]);
  assert.deepEqual(orders.map(order=>order.purchase_units[0].custom_id),['1:starter','1:sulit','1:negosyo','1:pakyaw']);
+});
+test('international PayPal orders are created in USD; Russia checkout is rejected',async()=>{
+ const originalFetch=globalThis.fetch, orders=[];
+ globalThis.fetch=async(url,options={})=>{
+  const target=String(url);
+  if(target==='https://open.er-api.com/v6/latest/USD') return new Response(JSON.stringify({
+   result:'success',base_code:'USD',rates:{PHP:58},
+   time_last_update_unix:Math.floor(Date.now()/1000),
+  }),{status:200});
+  if(target.endsWith('/v1/oauth2/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
+  if(target.endsWith('/v2/checkout/orders')){
+   orders.push(JSON.parse(options.body));
+   return new Response(JSON.stringify({id:'PAYPAL-USD',status:'CREATED'}),{status:201});
+  }
+  throw new Error(`Unexpected PayPal request: ${target}`);
+ };
+ let result, blocked;
+ try {
+  result=await call('/api/paypal/create-order',{method:'POST',body:{pack:'negosyo',country:'US'},environment:{...env,PAYPAL_CLIENT_ID:'test-client',PAYPAL_CLIENT_SECRET:'test-secret'}});
+  blocked=await call('/api/paypal/create-order',{method:'POST',body:{pack:'negosyo',country:'RU'},environment:{...env,PAYPAL_CLIENT_ID:'test-client',PAYPAL_CLIENT_SECRET:'test-secret'}});
+ } finally { globalThis.fetch=originalFetch; }
+ assert.equal(result.status,200);
+ assert.equal(result.data.currency,'USD');
+ assert.equal(orders[0].purchase_units[0].amount.currency_code,'USD');
+ assert.equal(Number(orders[0].purchase_units[0].amount.value),9.34);
+ assert.equal(orders[0].purchase_units[0].custom_id,'1:negosyo:US:9.34');
+ assert.equal(blocked.status,403);
+});
+test('international PayPal capture verifies the exact USD order and records its currency',async()=>{
+ const originalFetch=globalThis.fetch, requests=[];
+ globalThis.fetch=async(url,options={})=>{
+  const target=String(url);
+  if(target.endsWith('/v1/oauth2/token')) return new Response(JSON.stringify({access_token:'test-access-token'}),{status:200});
+  if(target.endsWith('/v2/checkout/orders/ORDER-US')){
+   requests.push('verify');
+   return new Response(JSON.stringify({purchase_units:[{
+    custom_id:'1:negosyo:US:9.34',
+    amount:{currency_code:'USD',value:'9.34'},
+   }]}),{status:200});
+  }
+  if(target.endsWith('/v2/checkout/orders/ORDER-US/capture')){
+   requests.push('capture');
+   return new Response(JSON.stringify({
+    status:'COMPLETED',
+    purchase_units:[{payments:{captures:[{amount:{currency_code:'USD',value:'9.34'}}]}}],
+   }),{status:201});
+  }
+  throw new Error(`Unexpected PayPal request: ${target}`);
+ };
+ let result;
+ try {
+  result=await call('/api/paypal/capture-order',{method:'POST',body:{pack:'negosyo',country:'US',orderId:'ORDER-US'},environment:{...env,PAYPAL_CLIENT_ID:'test-client',PAYPAL_CLIENT_SECRET:'test-secret'}});
+ } finally { globalThis.fetch=originalFetch; }
+ assert.equal(result.status,200);
+ assert.deepEqual(requests,['verify','capture']);
+ const [{amount,charged_amount,currency}]=(await db.query("SELECT amount,charged_amount,currency FROM bg_payments WHERE reference='ORDER-US'")).rows;
+ assert.equal(Number(amount),500);
+ assert.equal(Number(charged_amount),9.34);
+ assert.equal(currency,'USD');
+ await db.query("DELETE FROM bg_payments WHERE reference='ORDER-US'");
+ await db.query("UPDATE bg_users SET credits=0,has_paid_topup=FALSE,plan='free' WHERE id=1");
+});
+test('Russia is blocked from the QR and crypto checkout endpoints',async()=>{
+ const qr=await call('/api/subscription',{method:'POST',body:{country:'RU',pack:'starter',reference:'RU-QR-123',paidOn:'2026-12-21'}});
+ const crypto=await call('/api/crypto/quote',{method:'POST',body:{country:'RU',pack:'negosyo',network:'trc20'}});
+ assert.equal(qr.status,403);
+ assert.equal(crypto.status,403);
 });
 test('PayPal credential failures identify live app mismatch without exposing secrets',async()=>{
  const originalFetch=globalThis.fetch;
@@ -133,7 +233,7 @@ test('crypto quote restricts packs and records a latest USD/PHP 15-minute quote'
  try {
   const starter=await call('/api/crypto/quote',{method:'POST',body:{pack:'starter',network:'trc20'}});
   assert.equal(starter.status,400);
-  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20',country:'US'}});
   assert.equal(quote.status,200);
   assert.equal(quote.data.amountUsdt,9.34);
   assert.equal(quote.data.address,cryptoRules.CRYPTO_NETWORKS.trc20.address);
@@ -149,7 +249,7 @@ test('crypto quote refuses a stale USD/PHP rate',async()=>{
   time_last_update_unix:Math.floor(Date.now()/1000)-37*60*60,
  }),{status:200});
  try {
-  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
+  const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20',country:'US'}});
   assert.equal(quote.status,502);
   assert.match(quote.data.error,/latest USD\/PHP rate is unavailable/);
  } finally { globalThis.fetch=originalFetch; }
@@ -183,7 +283,7 @@ test('crypto transaction verification queues a payment for approval once and rej
   const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
   assert.equal(quote.status,200);
   const hash='b'.repeat(64);
-  const verified=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:hash}});
+  const verified=await call('/api/crypto/verify',{method:'POST',body:{quoteId:quote.data.quoteId,txHash:hash,country:'US'}});
   assert.equal(verified.status,200);
   assert.equal(verified.data.status,'pending');
   assert.equal(verified.data.creditsGranted,1650);

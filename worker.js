@@ -2,6 +2,7 @@ import { referralCode, payoutInput } from './affiliates/rules.mjs';
 import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, canUse, CREDIT_PACKS, FREE_TASTE_CREDITS } from './payments/rules.mjs';
 import { CRYPTO_NETWORKS, CRYPTO_QUOTE_TTL_MINUTES, cryptoQuoteAmount, normalizeCryptoHash, inspectSolanaUsdtTransaction, inspectTronUsdtEvents, receivedAmountCoversPack } from './payments/crypto.mjs';
+import { checkoutCountry, internationalPaypalUsdPrice, paymentCountry } from './payments/international.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
 import { handleAi, handleCart } from './ai/server.mjs';
@@ -36,6 +37,31 @@ function ctCompare(a, b) {
 
 function paypalBasicAuth(clientId, clientSecret) {
   return `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+}
+
+async function latestUsdRates() {
+  const response = await fetch('https://open.er-api.com/v6/latest/USD', {
+    headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+  });
+  const data = await response.json().catch(() => ({}));
+  const updatedAt = Number(data?.time_last_update_unix);
+  const updatedAtMs = updatedAt * 1000;
+  const now = Date.now();
+  if (!response.ok || data?.result !== 'success' || data?.base_code !== 'USD' ||
+      !data?.rates || !Number.isFinite(updatedAt) ||
+      now - updatedAtMs > 36 * 60 * 60 * 1000 || updatedAtMs > now + 60 * 1000) {
+    throw new Error('The latest USD exchange rate is unavailable right now.')
+  }
+  return { rates: data.rates, updatedAt: new Date(updatedAtMs).toISOString() }
+}
+
+function checkoutCountryFrom(request, body) {
+  const country = typeof body?.country === 'string' ? body.country : 'PH'
+  if (!paymentCountry(country)) return { error: 'Choose a supported country.' }
+  if (!checkoutCountry(country) || request.headers.get('cf-ipcountry') === 'RU') {
+    return { error: 'Checkout is not available for this country.' }
+  }
+  return { country }
 }
 
 async function readJson(request) {
@@ -204,9 +230,43 @@ const worker = {
         }
         if (pathname === '/api/subscription' && request.method === 'GET') {
           const rows = await sql`SELECT * FROM bg_payments WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 30`;
-          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'starter', billing_period: p.billing_period || 'topup', credits_granted: Number(p.credits_granted) || 0, reference: p.reference, paid_on: p.paid_on, amount: p.amount, status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
+          const payments = rows.map((p) => ({ id: p.id, plan: p.plan || 'starter', billing_period: p.billing_period || 'topup', credits_granted: Number(p.credits_granted) || 0, reference: p.reference, paid_on: p.paid_on, amount: p.amount, charged_amount: p.charged_amount ?? p.amount, currency: p.currency || 'PHP', status: p.status, review_note: p.review_note, pro_until: p.pro_until, created_at: p.created_at }));
           return json({ user, payments, packs: CREDIT_PACKS, plans: CREDIT_PACKS });
         }
+    if (pathname === '/api/paypal/pricing' && request.method === 'GET') {
+      const country = url.searchParams.get('country') || 'PH';
+      const selectedCountry = paymentCountry(country);
+      if (!selectedCountry) return json({ error: 'Choose a supported country.' }, 400);
+      if (!checkoutCountry(country) || request.headers.get('cf-ipcountry') === 'RU') {
+        return json({ error: 'Checkout is not available for this country.' }, 403);
+      }
+      if (country === 'PH') {
+        const prices = Object.fromEntries(Object.values(CREDIT_PACKS).map(pack => [pack.id, {
+          amount: pack.paypalPrice,
+          currency: 'PHP',
+          localEstimate: pack.paypalPrice,
+        }]));
+        return json({ country, currency: 'PHP', chargeCurrency: 'PHP', prices });
+      }
+      try {
+        const { rates, updatedAt } = await latestUsdRates();
+        const phpPerUsd = Number(rates.PHP);
+        const localPerUsd = Number(rates[selectedCountry.currency]);
+        if (!Number.isFinite(phpPerUsd) || phpPerUsd <= 0 ||
+            !Number.isFinite(localPerUsd) || localPerUsd <= 0) {
+          return json({ error: `A current ${selectedCountry.currency} estimate is unavailable.` }, 502);
+        }
+        const prices = Object.fromEntries(Object.values(CREDIT_PACKS).map(pack => {
+          const amount = internationalPaypalUsdPrice(pack.price, phpPerUsd);
+          return [pack.id, { amount, currency: 'USD', localEstimate: amount * localPerUsd }];
+        }));
+        return json({ country, currency: selectedCountry.currency, chargeCurrency: 'USD', rateUpdatedAt: updatedAt, prices });
+      } catch (error) {
+        console.error('International PayPal pricing unavailable', { error: error.message });
+        return json({ error: 'International PayPal pricing is unavailable right now. Please try again shortly.' }, 502);
+      }
+    }
+
     if (pathname === '/api/paypal/config' && request.method === 'GET') {
       const clientId = env.PAYPAL_CLIENT_ID || '';
       const paypalEnv = env.PAYPAL_ENV || 'sandbox';
@@ -222,10 +282,23 @@ const worker = {
       if (!clientId || !clientSecret) return json({ error: 'PayPal is not configured on the server.' }, 503);
 
       const body = await readJson(request);
+      const selected = checkoutCountryFrom(request, body);
+      if (selected.error) return json({ error: selected.error }, selected.error === 'Choose a supported country.' ? 400 : 403);
       const packId = body?.pack || body?.plan || 'starter';
       if (!Object.hasOwn(CREDIT_PACKS, packId)) return json({ error: 'Invalid credit pack selected.' }, 400);
       const pack = CREDIT_PACKS[packId];
-      const amountPhp = pack.paypalPrice;
+      let currency = 'PHP';
+      let amount = pack.paypalPrice;
+      if (selected.country !== 'PH') {
+        try {
+          const { rates } = await latestUsdRates();
+          amount = internationalPaypalUsdPrice(pack.price, Number(rates.PHP));
+          currency = 'USD';
+        } catch (error) {
+          console.error('International PayPal order pricing unavailable', { error: error.message });
+          return json({ error: 'International PayPal pricing is unavailable right now. Please try again shortly.' }, 502);
+        }
+      }
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = paypalBasicAuth(clientId, clientSecret);
@@ -263,10 +336,12 @@ const worker = {
           purchase_units: [
             {
               amount: {
-                currency_code: 'PHP',
-                value: amountPhp.toFixed(2),
+                currency_code: currency,
+                value: amount.toFixed(2),
               },
-              custom_id: `${user.id}:${pack.id}`,
+              custom_id: selected.country === 'PH'
+                ? `${user.id}:${pack.id}`
+                : `${user.id}:${pack.id}:${selected.country}:${amount.toFixed(2)}`,
               description: `${pack.label} (${pack.credits} Credits)`,
             },
           ],
@@ -276,7 +351,7 @@ const worker = {
       if (!orderRes.ok || !orderData.id) {
         return json({ error: orderData.message || 'Could not create PayPal order.' }, 400);
       }
-      return json({ id: orderData.id, status: orderData.status });
+      return json({ id: orderData.id, status: orderData.status, amount, currency });
     }
 
     if (pathname === '/api/paypal/capture-order' && request.method === 'POST') {
@@ -288,12 +363,13 @@ const worker = {
       if (!clientId || !clientSecret) return json({ error: 'PayPal is not configured on the server.' }, 503);
 
       const body = await readJson(request);
+      const selected = checkoutCountryFrom(request, body);
+      if (selected.error) return json({ error: selected.error }, selected.error === 'Choose a supported country.' ? 400 : 403);
       const orderId = body?.orderId;
       const packId = body?.pack || body?.plan || 'starter';
       if (!orderId) return json({ error: 'PayPal order ID is required.' }, 400);
       if (!Object.hasOwn(CREDIT_PACKS, packId)) return json({ error: 'Invalid credit pack selected.' }, 400);
       const pack = CREDIT_PACKS[packId];
-      const amountPhp = pack.paypalPrice;
 
       const apiBase = paypalEnv === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
       const authHeader = paypalBasicAuth(clientId, clientSecret);
@@ -328,10 +404,16 @@ const worker = {
       });
       const orderData = await orderRes.json().catch(() => ({}));
       const purchaseUnit = orderData.purchase_units?.[0];
-      if (!orderRes.ok || purchaseUnit?.custom_id !== `${user.id}:${pack.id}` ||
-          purchaseUnit.amount?.currency_code !== 'PHP' || Number(purchaseUnit.amount?.value) !== amountPhp) {
+      const orderCurrency = selected.country === 'PH' ? 'PHP' : 'USD';
+      const customIdMatches = selected.country === 'PH'
+        ? purchaseUnit?.custom_id === `${user.id}:${pack.id}`
+        : new RegExp(`^${user.id}:${pack.id}:${selected.country}:\\d+\\.\\d{2}$`).test(purchaseUnit?.custom_id || '') &&
+          Number(purchaseUnit.custom_id.split(':')[3]) === Number(purchaseUnit.amount?.value);
+      if (!orderRes.ok || !customIdMatches || purchaseUnit.amount?.currency_code !== orderCurrency ||
+          !Number.isFinite(Number(purchaseUnit.amount?.value)) || Number(purchaseUnit.amount.value) <= 0) {
         return json({ error: 'PayPal order does not match the selected pack. Please start checkout again.' }, 400);
       }
+      const chargedAmount = Number(purchaseUnit.amount.value);
 
       const captureRes = await fetch(`${apiBase}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
         method: 'POST',
@@ -341,8 +423,12 @@ const worker = {
         },
       });
       const captureData = await captureRes.json().catch(() => ({}));
+      const capturedAmount = captureData.purchase_units?.[0]?.payments?.captures?.[0]?.amount;
       if (!captureRes.ok || captureData.status !== 'COMPLETED') {
         return json({ error: captureData.message || 'PayPal payment was not completed.' }, 400);
+      }
+      if (capturedAmount?.currency_code !== orderCurrency || Number(capturedAmount?.value) !== chargedAmount) {
+        return json({ error: `PayPal captured an unexpected amount. Contact support with Order ID: ${orderId}` }, 500);
       }
 
       // Automatically insert/update payment record as completed and grant credits immediately in Neon
@@ -351,8 +437,8 @@ const worker = {
         WITH locked_user AS MATERIALIZED (
           SELECT u.id, u.pro_until, u.premium_until, u.smart_ai_until FROM bg_users u WHERE u.id = ${user.id} FOR UPDATE OF u
         ), inserted_payment AS (
-          INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan, billing_period, credits_granted, status, review_note)
-          VALUES (${crypto.randomUUID()}, ${user.id}, ${orderId}, ${paidOn}, ${amountPhp}, ${pack.id}, ${pack.billingPeriod}, ${pack.credits}, 'completed', 'Instant PayPal payment captured automatically')
+          INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, charged_amount, currency, plan, billing_period, credits_granted, status, review_note)
+          VALUES (${crypto.randomUUID()}, ${user.id}, ${orderId}, ${paidOn}, ${pack.price}, ${chargedAmount}, ${orderCurrency}, ${pack.id}, ${pack.billingPeriod}, ${pack.credits}, 'completed', 'Instant PayPal payment captured automatically')
           ON CONFLICT (reference) DO UPDATE SET status = 'completed'
           RETURNING *
         ), granted AS (
@@ -374,24 +460,23 @@ const worker = {
 
     if (pathname === '/api/crypto/quote' && request.method === 'POST') {
       const body = await readJson(request);
+      const selected = checkoutCountryFrom(request, body);
+      if (selected.error) return json({ error: selected.error }, selected.error === 'Choose a supported country.' ? 400 : 403);
       const packId = body?.pack;
       const network = body?.network;
       if (!['negosyo', 'pakyaw'].includes(packId)) return json({ error: 'Crypto is available for the ₱500 and ₱1,000 packs only.' }, 400);
       if (!Object.hasOwn(CRYPTO_NETWORKS, network)) return json({ error: 'Choose USDT TRC20 or USDT Solana.' }, 400);
 
-      const rateRes = await fetch('https://open.er-api.com/v6/latest/USD', {
-        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-      });
-      const rateData = await rateRes.json().catch(() => ({}));
-      const phpPerUsdt = Number(rateData?.rates?.PHP);
-      const rateUpdatedAt = Number(rateData?.time_last_update_unix);
-      const rateUpdatedAtMs = rateUpdatedAt * 1000;
+      let fx;
+      try { fx = await latestUsdRates() } catch (error) {
+        console.error('Latest USD/PHP rate unavailable', { error: error.message });
+        return json({ error: 'The latest USD/PHP rate is unavailable right now. Please try again shortly.' }, 502);
+      }
+      const phpPerUsdt = Number(fx.rates.PHP);
+      const rateUpdatedAtMs = Date.parse(fx.updatedAt);
       const now = Date.now();
-      if (!rateRes.ok || rateData?.result !== 'success' || rateData?.base_code !== 'USD' ||
-          !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 ||
-          !Number.isFinite(rateUpdatedAt) || now - rateUpdatedAtMs > 36 * 60 * 60 * 1000 ||
-          rateUpdatedAtMs > now + 60 * 1000) {
-        console.error('Latest USD/PHP rate unavailable', { status: rateRes.status });
+      if (!Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 || !Number.isFinite(rateUpdatedAtMs)) {
+        console.error('Latest USD/PHP rate unavailable', { invalidRate: true });
         return json({ error: 'The latest USD/PHP rate is unavailable right now. Please try again shortly.' }, 502);
       }
 
@@ -405,7 +490,7 @@ const worker = {
           (id, user_id, pack, network, amount_usdt, php_per_usdt, rate_updated_at, expires_at)
         VALUES
           (${quoteId}, ${user.id}, ${packId}, ${network}, ${amountUsdt}, ${phpPerUsdt},
-           ${new Date(rateUpdatedAtMs).toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz)
+           ${fx.updatedAt}::timestamptz, ${expiresAt.toISOString()}::timestamptz)
         RETURNING id
       `;
       if (!quote) return json({ error: 'Could not create a crypto quote. Please try again.' }, 503);
@@ -419,7 +504,7 @@ const worker = {
         phpPerUsdt,
         packPricePhp: pack.price,
         minimumReceivedPhp: pack.price - 10,
-        rateUpdatedAt: new Date(rateUpdatedAtMs).toISOString(),
+        rateUpdatedAt: fx.updatedAt,
         createdAt: createdAt.toISOString(),
         expiresAt: expiresAt.toISOString(),
       });
@@ -427,6 +512,8 @@ const worker = {
 
     if (pathname === '/api/crypto/verify' && request.method === 'POST') {
       const body = await readJson(request);
+      const selected = checkoutCountryFrom(request, body);
+      if (selected.error) return json({ error: selected.error }, selected.error === 'Choose a supported country.' ? 400 : 403);
       const quoteId = typeof body?.quoteId === 'string' ? body.quoteId.trim() : '';
       if (!/^[a-f0-9-]{36}$/i.test(quoteId)) return json({ error: 'A valid crypto quote is required.' }, 400);
       const [quote] = await sql`
@@ -491,8 +578,8 @@ const worker = {
           FOR UPDATE
         ), inserted_payment AS (
           INSERT INTO bg_payments
-            (id, user_id, reference, paid_on, amount, plan, billing_period, credits_granted, status, review_note)
-          SELECT ${crypto.randomUUID()}, q.user_id, ${reference}, ${paidOn}::date, ${pack.price},
+            (id, user_id, reference, paid_on, amount, charged_amount, currency, plan, billing_period, credits_granted, status, review_note)
+          SELECT ${crypto.randomUUID()}, q.user_id, ${reference}, ${paidOn}::date, ${pack.price}, ${Number(quote.amount_usdt)}, 'USDT',
             ${pack.id}, ${pack.billingPeriod}, ${pack.credits}, 'pending', ${note}
           FROM eligible_quote q
           ON CONFLICT DO NOTHING
@@ -512,9 +599,13 @@ const worker = {
     }
 
         if (pathname === '/api/subscription' && request.method === 'POST') {
+          const body = await readJson(request);
+          const selected = checkoutCountryFrom(request, body);
+          if (selected.error) return json({ error: selected.error }, selected.error === 'Choose a supported country.' ? 400 : 403);
+          if (selected.country !== 'PH') return json({ error: 'QR payment is available for the Philippines only.' }, 403);
           let input;
-          try { input = paymentInput(await readJson(request)); } catch(e) { return json({ error: e.message }, 400); }
-          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, plan, billing_period, credits_granted) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.plan}, ${input.billingPeriod}, ${input.creditsGranted}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, billing_period, amount, credits_granted`;
+          try { input = paymentInput(body); } catch(e) { return json({ error: e.message }, 400); }
+          const rows = await sql`INSERT INTO bg_payments (id, user_id, reference, paid_on, amount, charged_amount, currency, plan, billing_period, credits_granted) VALUES (${crypto.randomUUID()}, ${user.id}, ${input.reference}, ${input.paidOn}, ${input.amount}, ${input.amount}, 'PHP', ${input.plan}, ${input.billingPeriod}, ${input.creditsGranted}) ON CONFLICT DO NOTHING RETURNING id, reference, status, plan, billing_period, amount, charged_amount, currency, credits_granted`;
           if (!rows.length) return json({ error: 'A request is already pending or this reference was already submitted. Check your payment history or contact support.' }, 409);
           return json({ payment: rows[0] }, 201);
         }

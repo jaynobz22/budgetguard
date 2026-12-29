@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { toCsv } from '../../purchases/rules.mjs'
+import { useLocale } from '../lib/LocaleContext'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const peso = n => `₱${(Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
 const niceDate = d => { const [y, m, day] = d.split('-').map(Number); return `${MONTHS[m - 1]} ${day}, ${y}` }
 
@@ -33,6 +33,8 @@ async function deliverFile(blob, filename) {
 
 // Cart: record what was actually bought, after paying at the store.
 export function SavePurchase({ cart, total, isPro, unlimitedCredits = false, aiUsedInSession = false, defaultStore, onSaved, onUpgrade, onViewHistory }) {
+  const { currency, formatCurrency, t } = useLocale()
+  const peso = n => formatCurrency(n)
   const [open, setOpen] = useState(false)
   const [purchaseId, setPurchaseId] = useState('')
   const [purchasedOn, setPurchasedOn] = useState(today())
@@ -72,7 +74,7 @@ export function SavePurchase({ cart, total, isPro, unlimitedCredits = false, aiU
         <p>Do this after you have paid. {cart.length} {cart.length === 1 ? 'item' : 'items'} · app total {peso(total)} · <strong>{costLabel}</strong>.</p>
         <label className="bg-field">Purchase date<input type="date" value={purchasedOn} max={today()} onChange={e => setPurchasedOn(e.target.value)} required /></label>
         <label className="bg-field">Store / branch<input value={storeName} maxLength={80} onChange={e => setStoreName(e.target.value)} autoComplete="off" /></label>
-        <label className="bg-field">Amount actually paid (₱)<input type="number" inputMode="decimal" min="0" step="0.01" value={amountPaid} onChange={e => setAmountPaid(e.target.value)} required /></label>
+        <label className="bg-field">{t('Amount actually paid')} ({currency})<input type="number" inputMode="decimal" min="0" step="0.01" value={amountPaid} onChange={e => setAmountPaid(e.target.value)} required /></label>
         <p className="text-soft">Use the amount on your receipt if it differs from the app total. Monthly and yearly totals use this amount.</p>
         {error && <p role="alert">{error}</p>}
         <button type="submit" className="bg-primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save and clear cart'}</button>
@@ -85,6 +87,8 @@ export function SavePurchase({ cart, total, isPro, unlimitedCredits = false, aiU
 // Account > History: spending per month and per year, with the items of each trip.
 // Always viewable (read-only at 0 credits) so users can inspect past records anytime.
 export default function PurchaseHistory({ isPro, onUpgrade }) {
+  const { formatCurrency } = useLocale()
+  const peso = n => formatCurrency(n)
   const [year, setYear] = useState(() => Number(today().slice(0, 4)))
   const [month, setMonth] = useState(() => Number(today().slice(5, 7)))
   const [data, setData] = useState(null)

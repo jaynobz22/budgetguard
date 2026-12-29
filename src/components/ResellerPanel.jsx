@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { validRate, resaleSummary, resaleItem } from '../lib/reseller.mjs'
-const peso = n => `₱${n.toFixed(2)}`
+import { useLocale } from '../lib/LocaleContext'
 
 export default function ResellerPanel({ settings, onChange, cart, locked = false, onUpgrade }) {
+  const { formatCurrency, t } = useLocale()
+  const peso = n => formatCurrency(n)
   const [cash, setCash] = useState(String(settings.cashMarkup))
   const [credit, setCredit] = useState(String(settings.creditExtra))
   useEffect(() => { setCash(String(settings.cashMarkup)) }, [settings.cashMarkup])
@@ -28,7 +30,7 @@ export default function ResellerPanel({ settings, onChange, cart, locked = false
       </div>
       {!valid && <p role="alert">Enter a percentage from 0 to 1000. Estimates keep the last valid rate.</p>}
       <p className="reseller-note">Both percentages use your original capital. Applied to every item. Rates reset to 20% and 5% when you reload.</p>
-      <p className="reseller-example">At {settings.cashMarkup}% + {settings.creditExtra}%, ₱100 capital → {peso(resaleItem({unitPrice:100, qty:1},settings.cashMarkup,settings.creditExtra).cashUnit)} cash / {peso(resaleItem({unitPrice:100, qty:1},settings.cashMarkup,settings.creditExtra).creditUnit)} credit.</p>
+      <p className="reseller-example">{t('At')} {settings.cashMarkup}% + {settings.creditExtra}%, {formatCurrency(100)} {t('capital')} → {peso(resaleItem({unitPrice:100, qty:1},settings.cashMarkup,settings.creditExtra).cashUnit)} {t('cash')} / {peso(resaleItem({unitPrice:100, qty:1},settings.cashMarkup,settings.creditExtra).creditUnit)} {t('credit')}.</p>
       <div className="reseller-summary" aria-label="Projected earnings">
         <h3>Capital & projected earnings</h3>
         <dl>
@@ -45,9 +47,11 @@ export default function ResellerPanel({ settings, onChange, cart, locked = false
   </section>
 }
 export function ItemResale({ item, settings }) {
+  const { formatCurrency, t } = useLocale()
+  const peso = n => formatCurrency(n)
   if (!settings?.enabled) return null
   const result = resaleItem(item, settings.cashMarkup, settings.creditExtra)
-  if (!result) return <p className="reseller-note">Correct cost or quantity to estimate resale.</p>
+  if (!result) return <p className="reseller-note">{t('Correct cost or quantity to estimate resale.')}</p>
   return <div className="reseller-item" aria-label={`${item.name} selling prices`}>
     <div><span>Cash / {item.unit || 'pcs'}</span><strong>{peso(result.cashUnit)}</strong></div>
     <div><span>Credit / {item.unit || 'pcs'}</span><strong>{peso(result.creditUnit)}</strong></div>

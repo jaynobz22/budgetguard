@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import QuickShareQR from './QuickShareQR'
 import SettingsBar from './SettingsBar'
+import { useLocale } from '../lib/LocaleContext'
 
 export default function BudgetGuardHeader({ user }) {
+  const { t } = useLocale()
   const [showSettings, setShowSettings] = useState(false)
 
   return (
@@ -23,14 +25,14 @@ export default function BudgetGuardHeader({ user }) {
             type="button"
             onClick={() => setShowSettings((v) => !v)}
             className="rounded-lg bg-panel border border-edge text-accent-bright w-[38px] h-[38px] inline-flex items-center justify-center shrink-0"
-            aria-label="Settings"
+            aria-label={t('Settings')}
             aria-expanded={showSettings}
           >
             ⚙
           </button>
         </div>
       </div>
-      <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">Your Smart Shopping &amp; Business Buddy</p>
+      <p className="mt-1 text-[11px] leading-4 whitespace-nowrap text-accent-bright">{t('Your Smart Shopping & Business Buddy')}</p>
       {showSettings && <SettingsBar />}
     </header>
   )

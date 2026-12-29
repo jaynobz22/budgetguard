@@ -6,8 +6,8 @@ import { useDictation } from '../lib/useDictation'
 import SmartAIVoice from './SmartAIVoice'
 import BuddyReply, { BuddyVoiceToggle, useBuddy } from './BuddyReply'
 import { storeHeardReply, storeSavedReply, unclearReply } from '../lib/buddyReply.mjs'
+import { useLocale } from '../lib/LocaleContext'
 
-const peso = n => `₱${(Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const num = n => Number(n).toLocaleString('en-PH', { maximumFractionDigits: 3 })
 
 async function api(path, options = {}) {
@@ -53,6 +53,7 @@ export function StockFromCart({ cart, reseller, onOpenStore }) {
 }
 
 function ItemEditor({ item, busy, onSave, onDelete }) {
+  const { currency, t } = useLocale()
   const [form, setForm] = useState({ name: item.name, stock: String(item.stock), cost: String(item.cost), cashPrice: String(item.cashPrice), creditPrice: String(item.creditPrice), lowAt: String(item.lowAt) })
   const field = (key, label, extra = {}) => (
     <label className="bg-field">{label}<input value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} {...extra} /></label>
@@ -66,17 +67,19 @@ function ItemEditor({ item, busy, onSave, onDelete }) {
         {field('lowAt', 'Warn me at or below', number)}
       </div>
       <div className="bg-store-two">
-        {field('cost', 'Capital each (₱)', number)}
-        {field('cashPrice', 'Cash price (₱)', number)}
+        {field('cost', `${t('Capital each')} (${currency})`, number)}
+        {field('cashPrice', `${t('Cash price')} (${currency})`, number)}
       </div>
-      {field('creditPrice', 'Utang price (₱)', number)}
-      <button type="submit" className="bg-primary-button" disabled={busy}>Save changes</button>
-      <button type="button" className="bg-history-delete" disabled={busy} onClick={onDelete}>Remove this item</button>
+      {field('creditPrice', `${t('Utang price')} (${currency})`, number)}
+      <button type="submit" className="bg-primary-button" disabled={busy}>{t('Save changes')}</button>
+      <button type="button" className="bg-history-delete" disabled={busy} onClick={onDelete}>{t('Remove this item')}</button>
     </form>
   )
 }
 
 function CustomerCard({ customer, today, busy, onPay }) {
+  const { currency, formatCurrency, t } = useLocale()
+  const peso = n => formatCurrency(n)
   const [entries, setEntries] = useState(null)
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
@@ -103,8 +106,8 @@ function CustomerCard({ customer, today, busy, onPay }) {
     <details onToggle={e => { if (e.currentTarget.open && !entries) load() }}>
       <summary><span>{customer.name}<small>{customer.balance > 0 ? 'May utang pa' : 'Fully paid'}</small></span><b>{peso(customer.balance)}</b></summary>
       {customer.balance > 0 && <form className="bg-store-pay" onSubmit={e => { e.preventDefault(); pay(amount) }}>
-        <label className="bg-field">Payment received (₱)<input type="number" inputMode="decimal" min="0.01" max={customer.balance} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required /></label>
-        <button type="submit" className="bg-primary-button" disabled={busy}>Record payment</button>
+        <label className="bg-field">{t('Payment received')} ({currency})<input type="number" inputMode="decimal" min="0.01" max={customer.balance} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required /></label>
+        <button type="submit" className="bg-primary-button" disabled={busy}>{t('Record payment')}</button>
         <button type="button" className="bg-secondary-button" disabled={busy} onClick={() => { if (window.confirm(`Mark ${customer.name}'s whole utang of ${peso(customer.balance)} as paid?`)) pay(customer.balance) }}>Paid in full · {peso(customer.balance)}</button>
       </form>}
       {error && <p role="alert">{error}</p>}
@@ -124,6 +127,8 @@ function CustomerCard({ customer, today, busy, onPay }) {
 
 // Cart > My Store: dictate sales and utang, watch stock, and see the day's sales and profit.
 export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, aiAllowed, unlimitedCredits = false, onAiUpgrade, onUsage }) {
+  const { currency, formatCurrency, t } = useLocale()
+  const peso = n => formatCurrency(n)
   const [data, setData] = useState(null)
   const [voiceMode, setVoiceMode] = useState('single')
   const [tab, setTab] = useState('voice')
@@ -369,7 +374,7 @@ export default function StorePanel({ allowed, reseller, onUpgrade, onRestock, ai
           <label className="bg-field">Item name<input value={newItem.name} maxLength={120} autoComplete="off" required onChange={e => setNewItem(n => ({ ...n, name: e.target.value }))} /></label>
           <div className="bg-store-two">
             <label className="bg-field">Pieces<input type="number" inputMode="decimal" min="0.001" step="any" required value={newItem.qty} onChange={e => setNewItem(n => ({ ...n, qty: e.target.value }))} /></label>
-            <label className="bg-field">Capital each (₱)<input type="number" inputMode="decimal" min="0" step="any" required value={newItem.cost} onChange={e => setNewItem(n => ({ ...n, cost: e.target.value }))} /></label>
+            <label className="bg-field">{t('Capital each')} ({currency})<input type="number" inputMode="decimal" min="0" step="any" required value={newItem.cost} onChange={e => setNewItem(n => ({ ...n, cost: e.target.value }))} /></label>
           </div>
           <p className="text-soft">Selling prices are set at capital +{reseller.cashMarkup}% for cash and +{reseller.cashMarkup + reseller.creditExtra}% for utang. If you bought a box and sell by piece, enter the number of pieces and the capital per piece.</p>
           <button type="submit" className="bg-primary-button" disabled={busy}>Add to stock</button>

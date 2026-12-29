@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useNumberDraft } from '../lib/useNumberDraft'
 import { getActiveStore, setActiveStore } from '../lib/priceStore'
-
-const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
+import { useLocale } from '../lib/LocaleContext'
 
 export default function BudgetGuardrail({
   budget,
@@ -13,25 +12,12 @@ export default function BudgetGuardrail({
   setWarningBuffer,
   activeStore,
 }) {
-
+  const { formatCurrency, t } = useLocale()
   const budgetInput = useNumberDraft(budget, setBudget)
   const warningInput = useNumberDraft(warningBuffer, setWarningBuffer)
   const hasBudget = budget > 0
   const pct = hasBudget ? Math.min(100, Math.max(0, (runningTotal / budget) * 100)) : 0
 
-  // Shelf prices are the payable amounts; never add tax again.
-  const stored = (() => {
-    try {
-      const raw = localStorage.getItem('budgetGuard')
-      if (!raw) return {}
-      const parsed = JSON.parse(raw)
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-    } catch {
-      return {}
-    }
-  })()
-
-  const symbol = CURRENCY_SYMBOLS[stored.currency] || CURRENCY_SYMBOLS.PHP
   const [editingBudget, setEditingBudget] = useState(!hasBudget)
 
   const storePills = ['Palengke'].map((s) => (
@@ -50,17 +36,17 @@ export default function BudgetGuardrail({
 
   return (
     <section className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0">
-      <h2 className="text-sm font-semibold text-accent-bright mb-2.5">Budget Guardrail</h2>
+      <h2 className="text-sm font-semibold text-accent-bright mb-2.5">{t('Budget Guardrail')}</h2>
 
       {/* Store selector: pills + compact editable input */}
       <div className="min-w-0 mb-3">
-        <label className="block text-xs text-accent-bright mb-1.5 font-semibold">Active Store</label>
+        <label className="block text-xs text-accent-bright mb-1.5 font-semibold">{t('Active Store')}</label>
         <div className="flex flex-wrap gap-1.5 min-w-0">
           {storePills}
           <input
             type="text"
-            placeholder="Type your store name"
-            aria-label="Store name"
+            placeholder={t('Type your store name')}
+            aria-label={t('Store name')}
             value={activeStore}
             onChange={(e) => setActiveStore(e.target.value)}
             onBlur={(e) => e.target.value.trim() && setActiveStore(e.target.value.trim())}
@@ -72,20 +58,20 @@ export default function BudgetGuardrail({
       {/* Hero number: Remaining Budget */}
       <div className="mb-3">
         <div className="flex items-baseline justify-between gap-1 min-w-0">
-          <span className="text-xs text-soft truncate min-w-0">Remaining Budget</span>
+          <span className="text-xs text-soft truncate min-w-0">{t('Remaining Budget')}</span>
           <span className="text-3xl font-bold tabular-nums text-accent-bright shrink-0 min-w-0">
-            {hasBudget ? `${symbol}${Math.max(0, budget - runningTotal).toFixed(2)}` : 'Not set'}
+            {hasBudget ? formatCurrency(Math.max(0, budget - runningTotal)) : t('Not set')}
           </span>
         </div>
         <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-soft">
           <span className="min-w-0">
-            Running Total{' '}
+            {t('Running Total')}{' '}
             <span className={`${hasBudget && runningTotal >= budget ? 'text-danger' : hasBudget && warningBuffer > 0 && runningTotal >= warningBuffer ? 'text-amber-700' : 'text-ink'} font-bold`}>
-              {symbol}{runningTotal.toFixed(2)}
+              {formatCurrency(runningTotal)}
             </span>
           </span>
           <span className="text-accent-bright font-bold shrink-0">
-            {hasBudget ? `Budget Limit ${symbol}${budget.toFixed(2)}` : 'Set your budget below'}
+            {hasBudget ? `${t('Budget Limit')} ${formatCurrency(budget)}` : t('Set your budget below')}
           </span>
         </div>
       </div>
@@ -104,21 +90,21 @@ export default function BudgetGuardrail({
           onClick={() => setEditingBudget((v) => !v)}
           className="flex items-center gap-1 text-xs font-semibold text-accent-bright hover:text-ink mb-2"
         >
-          {editingBudget ? 'Collapse' : 'Edit Budget'}
+          {t(editingBudget ? 'Collapse' : 'Edit Budget')}
         </button>
         {editingBudget && (
           <div className="mt-2 pt-2 border-t border-edge space-y-2 min-w-0">
             <div className="grid grid-cols-2 gap-2 min-w-0">
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Default Budget</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Default Budget')}</label>
                 <input
                   type="number"
                   min="0"
                   step="any"
                   inputMode="decimal"
                   value={budgetInput.draft}
-                  placeholder="Enter amount"
-                  aria-label="Budget amount"
+                  placeholder={t('Enter amount')}
+                  aria-label={t('Budget amount')}
                   onChange={e => budgetInput.change(e.target.value)}
                   onBlur={budgetInput.blur}
                   onFocus={e => e.currentTarget.select()}
@@ -126,15 +112,15 @@ export default function BudgetGuardrail({
                 />
               </div>
               <div>
-                <label className="block text-xs text-accent-bright mb-1">Warning Buffer</label>
+                <label className="block text-xs text-accent-bright mb-1">{t('Warning Buffer')}</label>
                 <input
                   type="number"
                   min="0"
                   step="any"
                   inputMode="decimal"
                   value={warningInput.draft}
-                  placeholder="Optional"
-                  aria-label="Warning buffer"
+                  placeholder={t('Optional')}
+                  aria-label={t('Warning buffer')}
                   onChange={e => warningInput.change(e.target.value)}
                   onBlur={warningInput.blur}
                   onFocus={e => e.currentTarget.select()}

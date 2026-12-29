@@ -28,6 +28,7 @@ import { canUse } from '../payments/rules.mjs'
 import { getActiveStore, setActiveStore, STORE_CHANGED_EVENT } from './lib/priceStore'
 import authStore from './lib/authStore'
 import { playDetectBeep } from './utils/feedbackSound'
+import { useLocale } from './lib/LocaleContext'
 
 // No preset budget: 0 means the shopper has not set one yet
 const BUDGET_DEFAULT = 0
@@ -47,6 +48,7 @@ function safeRead(key) {
 
 function App() {
   const helpPath = useHelpPath()
+  const { t, formatCurrency } = useLocale()
   // Every hook runs on every render, before any early return.
   const [activeTab, setActiveTab] = useState('cart')
   const [cartMode, setCartMode] = useState('shop')
@@ -259,17 +261,17 @@ function App() {
       <SmartAIBanner user={user} onUpgrade={() => upgrade('negosyo')} />
 
       {activeTab === 'account' && (
-        <section aria-label="Account settings">
-          <h2 className="bg-panel-title">Account</h2>
-          <div className="bg-subtabs bg-subtabs-5 mb-4" role="tablist" aria-label="Account sections">
+        <section aria-label={t('Account settings')}>
+          <h2 className="bg-panel-title">{t('Account')}</h2>
+          <div className="bg-subtabs bg-subtabs-5 mb-4" role="tablist" aria-label={t('Account sections')}>
             {[
-              ['profile', 'Buy Credits'],
-              ['history', 'History'],
-              ['affiliate', 'Affiliate'],
-              ['settings', 'Settings'],
-              ['help', 'Guide & FAQ'],
-              ['legal', 'Legal'],
-              ...(user.isPaymentAdmin === true ? [['admin', 'Admin Payments']] : []),
+              ['profile', t('Buy Credits')],
+              ['history', t('History')],
+              ['affiliate', t('Affiliate')],
+              ['settings', t('Settings')],
+              ['help', t('Guide & FAQ')],
+              ['legal', t('Legal')],
+              ...(user.isPaymentAdmin === true ? [['admin', t('Admin Payments')]] : []),
             ].map(([id, label]) => (
               <button
                 key={id}
@@ -287,12 +289,12 @@ function App() {
             <>
               <div className="flex items-center justify-between gap-2 bg-panel rounded-2xl border border-edge shadow-sm p-3 mb-3 min-w-0">
                 <div className="min-w-0">
-                  <div className="text-xs text-soft">Signed in as</div>
+                  <div className="text-xs text-soft">{t('Signed in as')}</div>
                   <div className="text-sm font-semibold text-ink truncate">{user.fullName}</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`px-2 py-1 rounded-lg text-xs font-semibold border ${canVoice ? 'bg-panel text-accent-bright border-accent' : 'bg-inset text-soft border-edge'}`}>
-                    {user?.unlimitedCredits ? 'UNLI CREDITS' : `${Number(user?.credits || 0).toLocaleString('en-PH')} CREDITS`}
+                    {user?.unlimitedCredits ? t('UNLI CREDITS') : `${Number(user?.credits || 0).toLocaleString('en-PH')} ${t('CREDITS')}`}
                   </span>
                   <button
                     type="button"
@@ -303,7 +305,7 @@ function App() {
                     }}
                     className="px-2.5 py-1.5 rounded-lg bg-panel border border-edge text-accent-bright text-xs font-semibold"
                   >
-                    Logout
+                    {t('Logout')}
                   </button>
                 </div>
               </div>
@@ -321,9 +323,9 @@ function App() {
         </section>
       )}
 
-      {activeTab === 'cart' && <div className="bg-subtabs bg-subtabs-2 mt-3" role="tablist" aria-label="Shopping or My Store">
-        <button type="button" role="tab" aria-selected={cartMode === 'shop'} onClick={() => setCartMode('shop')}>Shopping</button>
-        <button type="button" role="tab" aria-selected={cartMode === 'store'} onClick={() => setCartMode('store')}>My Store</button>
+      {activeTab === 'cart' && <div className="bg-subtabs bg-subtabs-2 mt-3" role="tablist" aria-label={t('Shopping tools')}>
+        <button type="button" role="tab" aria-selected={cartMode === 'shop'} onClick={() => setCartMode('shop')}>{t('Shopping')}</button>
+        <button type="button" role="tab" aria-selected={cartMode === 'store'} onClick={() => setCartMode('store')}>{t('My Store')}</button>
       </div>}
       {inStore && <StorePanel allowed={canStore} reseller={reseller} onUpgrade={() => upgrade('negosyo')} onRestock={restock} aiAllowed={aiAllowed} unlimitedCredits={user.unlimitedCredits === true} onAiUpgrade={() => upgrade('negosyo')} onUsage={refreshSession} />}
 
@@ -339,13 +341,13 @@ function App() {
       />
 
       <details className="bg-shopping-options">
-        <summary>Reseller selling prices</summary>
+        <summary>{t('Reseller selling prices')}</summary>
         <ResellerPanel settings={resellerSettings} onChange={setReseller} cart={cart} locked={!canResell} onUpgrade={() => upgrade('negosyo')} />
       </details>
 
       <div className="bg-shopping-workspace">
-          <div className="bg-subtabs bg-subtabs-grid" role="tablist" aria-label="Shopping tools">
-            {[['voice', 'Voice'], ['scan', 'Scan'], ['manual', 'Manual']].map(([id, label]) => (
+          <div className="bg-subtabs bg-subtabs-grid" role="tablist" aria-label={t('Shopping tools')}>
+            {[['voice', t('Voice')], ['scan', t('Scan')], ['manual', t('Manual')]].map(([id, label]) => (
               <button key={id} type="button" role="tab" id={`tool-${id}`} aria-controls={`panel-${id}`}
                 aria-selected={shoppingTool === id} onClick={() => setShoppingTool(id)}>{label}</button>
             ))}
@@ -403,13 +405,13 @@ function App() {
       {activeTab !== 'account' && !inStore && <div className="bg-total-dock" role="region" aria-label="Shopping totals">
         <div className="flex justify-between items-end gap-2">
           <div>
-            <div className="text-xs text-soft font-medium">Total:</div>
-            <div className="text-lg font-bold tabular-nums text-accent-bright">₱{runningTotal.toFixed(2)}</div>
+            <div className="text-xs text-soft font-medium">{t('Total:')}</div>
+            <div className="text-lg font-bold tabular-nums text-accent-bright">{formatCurrency(runningTotal)}</div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-soft font-medium">Remaining Budget:</div>
+            <div className="text-xs text-soft font-medium">{t('Remaining Budget:')}</div>
             <div className="text-lg font-bold tabular-nums">
-              {!hasBudget ? <span className="text-soft">Not set</span> : runningTotal >= budget ? <span className="text-danger">₱0.00</span> : <span className="text-ink">₱{Math.max(0, budget - runningTotal).toFixed(2)}</span>}
+              {!hasBudget ? <span className="text-soft">{t('Not set')}</span> : runningTotal >= budget ? <span className="text-danger">{formatCurrency(0)}</span> : <span className="text-ink">{formatCurrency(Math.max(0, budget - runningTotal))}</span>}
             </div>
           </div>
         </div>

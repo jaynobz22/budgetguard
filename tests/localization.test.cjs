@@ -1,0 +1,40 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { pathToFileURL } = require('node:url')
+const path = require('node:path')
+
+test('locale settings default safely and only restore supported languages and countries', async () => {
+  const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
+  const memory = {
+    value: null,
+    getItem() { return this.value },
+  }
+  assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
+  memory.value = JSON.stringify({ locale: 'ru', country: 'RU' })
+  assert.deepEqual(localization.readPreferences(memory), { locale: 'ru', country: 'RU' })
+  memory.value = JSON.stringify({ locale: 'unsupported', country: 'XX' })
+  assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
+})
+
+test('country selection controls currency and disables checkout for Russia only', async () => {
+  const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
+  assert.equal(localization.currencyForCountry('PH'), 'PHP')
+  assert.equal(localization.currencyForCountry('FR'), 'EUR')
+  assert.equal(localization.currencyForCountry('RU'), 'RUB')
+  assert.equal(localization.countrySupportsCheckout('RU'), false)
+  assert.equal(localization.countrySupportsCheckout('US'), true)
+  assert.equal(localization.countrySupportsCheckout('XX'), false)
+  assert.match(localization.formatCurrency(12.5, 'EUR', 'fr'), /12,50/)
+})
+
+test('FAQ and Guide checkout guidance is translated for every supported language', async () => {
+  const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
+  const faqQuestion = 'How do I buy credits?'
+  const guideIntro = 'BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.'
+  const paymentGuidance = 'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.'
+  for (const locale of ['taglish', 'ru', 'es', 'fr', 'ar']) {
+    assert.notEqual(localization.translate(locale, faqQuestion), faqQuestion)
+    assert.notEqual(localization.translate(locale, guideIntro), guideIntro)
+    assert.notEqual(localization.translate(locale, paymentGuidance), paymentGuidance)
+  }
+})

@@ -1,24 +1,11 @@
 import { ItemResale } from './ResellerPanel'
-
-const CURRENCY_SYMBOLS = { PHP: '₱', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', AUD: 'A$', CAD: 'CA$' }
-
-function getCurrencySymbol() {
-  try {
-    const raw = localStorage.getItem('budgetGuard')
-    if (!raw) return CURRENCY_SYMBOLS.PHP
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.currency in CURRENCY_SYMBOLS) {
-      return CURRENCY_SYMBOLS[parsed.currency]
-    }
-  } catch {}
-  return CURRENCY_SYMBOLS.PHP
-}
+import { useLocale } from '../lib/LocaleContext'
 
 export default function CartList({ cart, onDelete, onIncrement, onDecrement, onMultiply10, reseller }) {
-  const symbol = getCurrencySymbol()
+  const { formatCurrency, t } = useLocale()
 
   return (
-    <section className="space-y-3 min-w-0" aria-label="Cart items">
+    <section className="space-y-3 min-w-0" aria-label={t('Cart items')}>
       {cart.map((it) => (
         <div
           key={it.id}
@@ -28,14 +15,14 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
           <div className="flex items-start justify-between gap-2 min-w-0">
             <span className="text-ink font-semibold truncate min-w-0">{it.name}</span>
             <span className="text-accent-bright font-bold tabular-nums shrink-0">
-              {symbol}{it.subtotal.toFixed(2)}
+              {formatCurrency(it.subtotal)}
             </span>
           </div>
           <ItemResale item={it} settings={reseller} />
           {/* Bottom line: qty/unit × price (left) + compact buttons (right) */}
           <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap">
             <span className="text-xs text-soft truncate min-w-0">
-              {it.qty} {it.unit || 'pcs'} × {symbol}{it.unitPrice.toFixed(2)}
+              {it.qty} {it.unit || 'pcs'} × {formatCurrency(it.unitPrice)}
             </span>
             <div className="flex flex-wrap gap-1.5 min-w-0 justify-end">
               <button
@@ -60,14 +47,14 @@ export default function CartList({ cart, onDelete, onIncrement, onDecrement, onM
                 onClick={() => onDelete(it.id)}
                 className="min-h-[38px] px-2.5 rounded-lg bg-panel border border-edge text-danger text-xs"
               >
-                Delete
+                {t('Delete')}
               </button>
             </div>
           </div>
         </div>
       ))}
       {cart.length === 0 && (
-        <p className="text-soft text-sm py-4">Cart is empty.</p>
+        <p className="text-soft text-sm py-4">{t('Cart is empty.')}</p>
       )}
     </section>
   )

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import OfflineHelp from './OfflineHelp'
+import { useLocale } from '../lib/LocaleContext'
 
 const EMAIL = 'jdabblogger@gmail.com'
 const UPDATED = 'December 27, 2026'
@@ -32,6 +33,7 @@ export function HelpLink({ to, children, className }) {
 }
 
 export function useHelpPath() {
+  const { t, locale } = useLocale()
   const [path, setPath] = useState(window.location.pathname)
   useEffect(() => {
     const changed = () => setPath(window.location.pathname)
@@ -39,16 +41,17 @@ export function useHelpPath() {
     return () => window.removeEventListener('popstate', changed)
   }, [])
   useEffect(() => {
-    document.title = `${sections.find(([p]) => p === path)?.[2] || 'Smart shopping budget tracker'} | BudgetGuard`
+    document.title = `${t(sections.find(([p]) => p === path)?.[2] || 'Smart shopping budget tracker')} | BudgetGuard`
     window.scrollTo(0, 0)
-  }, [path])
+  }, [path, locale])
   return path
 }
 
 export function HelpFooter() {
+  const { t } = useLocale()
   return (
     <footer className="bg-help-footer">
-      <p>© {new Date().getFullYear()} BudgetGuard · Created by: <a href="https://www.jls-media.com/" target="_blank" rel="noopener noreferrer">JLS Media</a></p>
+      <p>© {new Date().getFullYear()} BudgetGuard · {t('Created by')}: <a href="https://www.jls-media.com/" target="_blank" rel="noopener noreferrer">JLS Media</a></p>
     </footer>
   )
 }
@@ -64,9 +67,10 @@ export function Contact() {
 }
 
 function Section({ title, children }) {
+  const { t } = useLocale()
   return (
     <section className="bg-help-section">
-      <h2>{title}</h2>
+      <h2>{t(title)}</h2>
       {children}
     </section>
   )
@@ -78,7 +82,7 @@ const faqs = [
   ['What are the four main tabs?', 'Cart manages your shopping list and budget and includes AI Voice, AI Camera, and My Store. Scan opens barcode scanning. Prices looks up saved branch prices. Account contains Buy Credits, purchase history, affiliate dashboard, settings, guide, FAQ, legal pages, and logout.'],
   ['How do Pay-As-You-Go Credits work?', 'Every new account starts with 25 Free Credits (SMART AI Free Taste) with no time expiration. All features—AI Voice, AI Camera Scan, Purchase History, Spending Analytics, My Store, and Reseller Selling Prices—unlock automatically while you have credits. Manual Cart entry and barcode lookup are always FREE (0 credits), even at 0 credits!'],
   ['What Credit Packs can I buy?', 'All packs have No Expiration and Unlock All Pro & Store Features: Starter Pack ₱100 (250 credits), Sulit Shopper Pack ₱250 (750 credits: 625 base + 125 bonus), Negosyo / Store Pack ₱500 (1,650 credits: 1,250 base + 400 bonus, Most Popular), and Pakyaw / Pro Pack ₱1,000 (3,500 credits: 2,500 base + 1,000 bonus, Best Value).'],
-  ['How do I buy credits?', 'Open Account > Buy Credits, choose a pack, and use one of the payment methods shown for it. QR payments require the reference and date, then owner verification. PayPal/Card payments add credits automatically after successful checkout. Crypto is available for ₱500 and ₱1,000 packs; after on-chain verification, the request waits for owner approval.'],
+  ['How do I buy credits?', 'Open Account > Buy Credits, choose a pack, and use a payment method shown for your selected country. The Philippines has QR payment; other supported countries use PayPal charged in USD (with a local-currency estimate) or USDT crypto for the ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need the payment reference and date, then owner verification. PayPal adds credits after successful checkout; verified crypto requests wait for owner approval.'],
   ['How many credits does each action cost?', 'Manual Item Entry & Barcode Lookup: 0 credits (Always FREE). AI Voice Command (Isang Utos or each processed 15-second batch in Tuloy-tuloy): 1 credit. AI Receipt / Price Tag Scan: 2 credits. Save Purchase History: 1 credit when no AI was used in that session, or 0 credits if you already used AI Voice/Scan in that session.'],
   ['What happens when my credits reach 0?', 'Manual Cart entry and barcode lookup keep working 100% free! Your previously saved Purchase History and My Store records remain viewable in read-only mode. New AI Voice, AI Scan, and saving new History/Store records pause until you top up any Credit Pack.'],
   ['Can I keep a record of what I spent each month or year?', 'Yes! After paying at the store, tap Save Purchase in Cart (1 credit if manual, 0 credits if you used AI in that session). Open Account > History to view monthly/yearly totals, open trips, or Download CSV for Excel. Past records stay viewable even at 0 credits.'],
@@ -95,15 +99,16 @@ const faqs = [
 ]
 
 export function FAQ() {
+  const { t } = useLocale()
   return (
     <>
-      <p className="bg-help-intro">Learn what BudgetGuard does, how to use it, and find answers to common questions.</p>
+      <p className="bg-help-intro">{t('Learn what BudgetGuard does, how to use it, and find answers to common questions.')}</p>
       <OfflineHelp />
       <div className="bg-faq-list">
         {faqs.map(([q, a]) => (
           <details key={q}>
-            <summary>{q}</summary>
-            <p>{a}</p>
+            <summary>{t(q)}</summary>
+            <p>{t(a)}</p>
           </details>
         ))}
       </div>
@@ -119,31 +124,32 @@ const steps = [
   ['Speak naturally with AI Voice (1 credit, 15s max)', 'In Cart > Shopping > Voice (or My Store > Voice), tap AI Mic and speak naturally in Taglish, Bisaya or English — e.g. “dalawang sardinas tig bente singko tapos isang kilong asukal otsenta”. Isang Utos sends after ~1s pause; Tuloy-tuloy lets you speak a multi-item batch up to 15 seconds. One request costs 1 credit regardless of how many items are in that spoken batch.'],
   ['Save Purchase History', 'After paying at the store, tap Save Purchase in Cart to record the trip in Account > History (0 credits if you already used AI in this session, or 1 credit if manual-only). Past trips stay viewable and CSV-exportable even at 0 credits.'],
   ['Use Reseller Mode & My Store', 'While you have credits, Sari-Sari / Reseller Mode and My Store unlock automatically. Track store stock, cash & utang sales, customer balances, and daily/monthly gross profit. If your credits reach 0, past records remain viewable in read-only mode.'],
-  ['Buy credits when you need more', 'New accounts can try features with 25 free credits. To top up, open Account > Buy Credits and choose a pack. Use a payment option shown for that pack; QR payments need owner verification, PayPal/Card adds credits after successful checkout, and crypto is available on ₱500 and ₱1,000 packs with owner approval after verification. Credits do not expire.'],
+  ['Buy credits when you need more', 'New accounts can try features with 25 free credits. To top up, open Account > Buy Credits and choose a pack. Payment methods depend on your selected country: QR payment is for the Philippines; other supported countries use PayPal charged in USD with a local-currency estimate, or USDT crypto on ₱500 and ₱1,000 packs. Checkout is unavailable when Russia is selected. QR requests need owner verification, PayPal adds credits after successful checkout, and verified crypto requests need owner approval. Credits do not expire.'],
   ['Request and track an affiliate payout', 'With at least ₱500 available in Affiliate, request an amount and upload your bank/payment transfer QR (PNG or JPG under 300 KB), with its correct account name. Your request appears in Admin Payments > Affiliates & Payouts. The administrator opens and scans or downloads the QR, sends money manually, and marks Paid after verifying the transfer.'],
   ['Share your affiliate QR (optional)', 'Every account has Account > Affiliate. Show or download your personal referral QR so a new user can scan it and register. The code is remembered on that browser for 30 days, or until replaced by another QR before registration. Top up at least once (starting at ₱100) to qualify for 15% Level 1 and 5% Level 2 referral commissions on approved Credit Pack purchases. Unqualified free-only sponsors are skipped upward, with two paid slots only.'],
 ]
 
 export function Guide() {
+  const { t } = useLocale()
   return (
     <>
-      <p className="bg-help-intro">Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.</p>
+      <p className="bg-help-intro">{t('Shop with a budget, keep purchase records, and manage store sales and stock with free Manual Cart entry.')}</p>
       <Section title="What is BudgetGuard?">
-        <p>BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.</p>
-        <p>Manual item entry and barcode lookup are always free. AI Voice and AI Camera help add items faster, while available credits unlock purchase history, spending insights, reseller pricing, and My Store. Credits do not expire. These tools help keep plans and records organized; always check shelf prices and the final amount at checkout.</p>
+        <p>{t('BudgetGuard is a shopping and budget app that helps you organize a shopping list, estimate your trip total, and keep a record of what you bought. It also includes optional tools for small-store stock, cash sales, and utang bookkeeping.')}</p>
+        <p>{t('Manual item entry and barcode lookup are always free. AI Voice and AI Camera help add items faster, while available credits unlock purchase history, spending insights, reseller pricing, and My Store. Credits do not expire. These tools help keep plans and records organized; always check shelf prices and the final amount at checkout.')}</p>
       </Section>
       <OfflineHelp />
       <Section title="Before checkout">
-        <p>Use PHP for consistent displays. Currency preferences do not convert prices. Shopping totals use shelf prices × quantity; BudgetGuard does not add VAT or classify item taxes. Keep your receipt and check promotions, fees and weighed goods at the cashier.</p>
+        <p>{t('Shopping totals use entered prices × quantity; BudgetGuard does not add VAT or classify item taxes. Keep your receipt and check promotions, fees and weighed goods at the cashier.')}</p>
       </Section>
-      <p className="bg-help-intro">How to use BudgetGuard</p>
+      <p className="bg-help-intro">{t('How to use BudgetGuard')}</p>
       <ol className="bg-guide-steps">
         {steps.map(([title, body], i) => (
           <li key={title}>
             <span className="bg-step-number">{i + 1}</span>
             <div>
-              <h2>{title}</h2>
-              <p>{body}</p>
+              <h2>{t(title)}</h2>
+              <p>{t(body)}</p>
             </div>
           </li>
         ))}
@@ -233,6 +239,7 @@ const legalItems = [
 ]
 
 export function LegalSubTabs({ initial = 'terms' }) {
+  const { t } = useLocale()
   const [sub, setSub] = useState(initial)
   const ActiveComponent = legalItems.find(([id]) => id === sub)?.[2] || Terms
   return (
@@ -246,11 +253,11 @@ export function LegalSubTabs({ initial = 'terms' }) {
             aria-selected={sub === id}
             onClick={() => setSub(id)}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
-      <p className="bg-help-date">Last updated: {UPDATED}</p>
+      <p className="bg-help-date">{t('Last updated')}: {UPDATED}</p>
       <ActiveComponent />
       <HelpFooter />
     </div>
@@ -258,18 +265,19 @@ export function LegalSubTabs({ initial = 'terms' }) {
 }
 
 export function HelpSubTabs({ initial = 'guide' }) {
+  const { t } = useLocale()
   const [sub, setSub] = useState(initial)
   return (
     <div className="bg-help-embedded">
       <div className="bg-subtabs bg-subtabs-2" role="tablist" aria-label="Help sections">
         <button type="button" role="tab" aria-selected={sub === 'guide'} onClick={() => setSub('guide')}>
-          Shopping Guide
+          {t('Shopping Guide')}
         </button>
         <button type="button" role="tab" aria-selected={sub === 'faq'} onClick={() => setSub('faq')}>
           FAQ
         </button>
       </div>
-      <p className="bg-help-date">Help updated: {UPDATED}</p>
+      <p className="bg-help-date">{t('Help updated')}: {UPDATED}</p>
       {sub === 'guide' ? <Guide /> : <FAQ />}
     </div>
   )
@@ -278,24 +286,25 @@ export function HelpSubTabs({ initial = 'guide' }) {
 const content = { '/guide': Guide, '/faq': FAQ, '/terms': Terms, '/privacy': Privacy, '/disclaimer': Disclaimer, '/storage': Storage, '/refunds': Refunds, '/contact': Contact }
 
 export default function HelpPages({ path }) {
+  const { t } = useLocale()
   const Body = content[path]
   return (
     <div className="bg-help-shell">
       <header className="bg-help-header">
-        <HelpLink to="/">← Back to BudgetGuard</HelpLink>
-        <span>HELP &amp; LEGAL</span>
+        <HelpLink to="/">← {t('Back to BudgetGuard')}</HelpLink>
+        <span>{t('HELP & LEGAL')}</span>
       </header>
       <nav className="bg-subtabs bg-subtabs-grid bg-help-subtabs" aria-label="Help and legal pages">
         {sections.map(([to, shortLabel]) => (
           <HelpLink key={to} to={to} className={path === to ? 'is-active' : undefined}>
-            {shortLabel}
+            {t(shortLabel)}
           </HelpLink>
         ))}
       </nav>
       <main id="help-content" className="bg-help-main">
-        <h1>{sections.find(([p]) => p === path)?.[2] || 'Page not found'}</h1>
-        <p className="bg-help-date">{['/faq', '/guide', '/contact'].includes(path) ? 'Help updated' : 'Last updated'}: {UPDATED}</p>
-        {Body ? <Body /> : <p>This page does not exist. <HelpLink to="/">Return to BudgetGuard</HelpLink>.</p>}
+        <h1>{t(sections.find(([p]) => p === path)?.[2] || 'Page not found')}</h1>
+        <p className="bg-help-date">{t(['/faq', '/guide', '/contact'].includes(path) ? 'Help updated' : 'Last updated')}: {UPDATED}</p>
+        {Body ? <Body /> : <p>{t('This page does not exist.')} <HelpLink to="/">{t('Return to BudgetGuard')}</HelpLink>.</p>}
       </main>
       <HelpFooter />
     </div>

@@ -3,8 +3,10 @@ import { manualQuantity } from '../lib/number-entry.mjs'
 import ScannerModal from './ScannerModal'
 import { getActiveStore, setActiveStore, lookupPrice, savePrice } from '../lib/priceStore'
 import { playDetectBeep } from '../utils/feedbackSound'
+import { useLocale } from '../lib/LocaleContext'
 
 export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true }) {
+  const { currency, formatCurrency, t } = useLocale()
   const [name, setName] = useState('')
   const [qty, setQty] = useState('1')
   const [price, setPrice] = useState('')
@@ -37,7 +39,7 @@ export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true 
       const unitPrice = Number(found.unitPrice) || 0
       // prompt qty
       const confirmed = window.confirm(
-        `Add "${itemName}" x 1 at ₱${unitPrice.toFixed(2)}? Subtotal: ₱${unitPrice.toFixed(2)}`
+        `${t('Add')} "${itemName}" × 1 ${t('at')} ${formatCurrency(unitPrice)}? ${t('Subtotal:')} ${formatCurrency(unitPrice)}`
       )
       if (confirmed) {
         onAdd(itemName, 1, unitPrice)
@@ -47,7 +49,7 @@ export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true 
     } else {
       // Not found yet: prompt user to enter details
       const itemName = prompt('Enter item name:') || 'Unknown item'
-      const unitPrice = prompt('Enter unit price (₱):')
+      const unitPrice = prompt(`${t('Enter unit price')} (${currency}):`)
       const qty = prompt('Enter quantity:', '1')
       if (itemName && typeof unitPrice === 'string' && itemName && unitPrice.trim() !== '') {
         const parsedPrice = parseFloat(unitPrice)
@@ -63,12 +65,12 @@ export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true 
   return (
     <section className="bg-panel rounded-2xl border border-edge shadow-sm p-3 min-w-0">
       {!scanOnly && <>
-      <h3 className="text-sm font-semibold text-accent-bright mb-3">Manual Add</h3>
+      <h3 className="text-sm font-semibold text-accent-bright mb-3">{t('Manual Add')}</h3>
       {/* Row 1: full-width Item Name */}
       <input
         type="text"
-        aria-label="Item name"
-        placeholder="Item name"
+        aria-label={t('Item name')}
+        placeholder={t('Item name')}
         value={name}
         onChange={e => setName(e.target.value)}
         className="w-full bg-inset border border-edge rounded-lg px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none mb-2 min-w-0"
@@ -78,7 +80,7 @@ export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true 
         <input
           type="number"
           min="1"
-          aria-label="Quantity"
+          aria-label={t('Quantity')}
           value={qty}
           onChange={e => setQty(e.target.value)}
           onFocus={e => e.currentTarget.select()}
@@ -97,8 +99,8 @@ export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true 
           type="number"
           min="0"
           step="0.01"
-          aria-label="Unit price (₱)"
-          placeholder="Unit price (₱)"
+          aria-label={`${t('Unit price')} (${currency})`}
+          placeholder={`${t('Unit price')} (${currency})`}
           value={price}
           onChange={e => setPrice(e.target.value)}
           className="w-full min-w-0 bg-inset border border-edge rounded-lg px-2.5 py-2 text-sm text-ink focus:ring-2 focus:ring-accent focus:outline-none"
@@ -109,15 +111,15 @@ export default function ManualAdd({ onAdd, scanOnly = false, showBarcode = true 
         onClick={handleAdd}
         className="w-full bg-accent text-on-accent py-2 rounded-lg text-sm font-semibold hover:bg-accent-deep transition min-h-[46px]"
       >
-        Add to Cart
+        {t('Add to Cart')}
       </button>
       </>}
-      {scanOnly && <><h2 className="bg-panel-title">Scan an item</h2><p className="bg-panel-description">Scan a barcode to look up its price{activeStore ? ` at ${activeStore}` : ''}. You can enter a price if it is not saved yet.</p></>}
+      {scanOnly && <><h2 className="bg-panel-title">{t('Scan an item')}</h2><p className="bg-panel-description">{t('Scan a barcode to look up its price')}{activeStore ? ` ${t('at')} ${activeStore}` : ''}. {t('You can enter a price if it is not saved yet.')}</p></>}
       {showBarcode && <button
         className="mt-2 text-sm text-accent-bright w-full font-medium hover:underline min-h-[38px]"
         onClick={() => setShowScanner(true)}
       >
-        Scan Barcode
+        {t('Scan Barcode')}
       </button>}
       <ScannerModal isOpen={showScanner} onScan={handleScan} onClose={() => setShowScanner(false)} />
     </section>
