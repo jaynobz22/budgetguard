@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HelpLink } from './HelpPages'
 import { AffiliateAdmin } from './AffiliatePanel'
 import { CREDIT_PACKS } from '../../payments/rules.mjs'
-import { CRYPTO_NETWORKS, REDOTPAY_REFERRAL_URL, REDOTPAY_REFERRAL_CODE } from '../../payments/crypto.mjs'
+import { CRYPTO_ELIGIBLE_PACKS, CRYPTO_NETWORKS, REDOTPAY_REFERRAL_URL, REDOTPAY_REFERRAL_CODE } from '../../payments/crypto.mjs'
 import { useLocale } from '../lib/LocaleContext'
 
 async function api(path, { key, ...options } = {}) {
@@ -71,7 +71,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
   const [cryptoRefresh, setCryptoRefresh] = useState(0)
   const [copiedAddress, setCopiedAddress] = useState(false)
   const pack = CREDIT_PACKS[packId] || CREDIT_PACKS.starter
-  const cryptoEligible = pack.price >= 500
+  const cryptoEligible = CRYPTO_ELIGIBLE_PACKS.includes(pack.id)
   const qrEligible = country === 'PH'
   const paypalCurrency = country === 'PH' ? 'PHP' : 'USD'
   const formatPaypalAmount = amount => new Intl.NumberFormat(document.documentElement.lang || 'en', {
@@ -276,7 +276,7 @@ function PayDialog({ packId, initialTab = 'qr', busy, error, onClose, onSubmit, 
               <>
                 <p className="bg-crypto-amount">{Number(cryptoQuote.amountUsdt).toFixed(2)} USDT</p>
                 <p className="text-soft">Latest USD/PHP rate: $1 ≈ {MONEY(cryptoQuote.phpPerUsdt)} (updated {new Date(cryptoQuote.rateUpdatedAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}) · Quote expires {new Date(cryptoQuote.expiresAt).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}.</p>
-                <p className="text-soft">The quote treats 1 USDT as approximately $1 and includes a 1 USDT buffer toward network fees. The sending wallet may still charge its fee separately. The confirmed amount received must be worth at least {PESO(cryptoQuote.minimumReceivedPhp)} at the locked rate. After on-chain verification, the request waits for owner approval before credits are added.</p>
+                <p className="text-soft">The quote treats 1 USDT as approximately $1. Your wallet charges network gas separately (TRX for TRC20 or SOL for Solana); send the full quoted USDT amount without subtracting that fee. The confirmed amount received must be worth at least {PESO(cryptoQuote.minimumReceivedPhp)} at the locked rate. After on-chain verification, the request waits for owner approval before credits are added.</p>
                 <img src={cryptoQuote.qr} width="220" height="220" alt={`${CRYPTO_NETWORKS[cryptoNetwork].label} RedotPay deposit QR`} className="bg-payment-qr bg-crypto-qr" />
                 <label className="bg-field">RedotPay receive address · {cryptoNetwork === 'trc20' ? 'TRC20 network' : 'Solana network'}
                   <input value={cryptoQuote.address} readOnly onFocus={event => event.target.select()} />
@@ -469,7 +469,7 @@ export default function SubscriptionPanel({ user, onUser, requestedPlan, onReque
               }}>
                 {t('Buy')} {pack.label} · {packDisplayPrice(pack)}
               </button>
-              {pack.price >= 500 && checkoutAvailable && (
+              {CRYPTO_ELIGIBLE_PACKS.includes(pack.id) && checkoutAvailable && (
                 <button type="button" className="bg-secondary-button bg-crypto-plan-button" disabled={!ready || busy || !!pending} onClick={() => {
                   setPayError('')
                   setNotice('')

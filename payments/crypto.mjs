@@ -16,7 +16,7 @@ export const CRYPTO_NETWORKS = Object.freeze({
 export const REDOTPAY_REFERRAL_URL = 'https://url.hk/i/en/k3vqn';
 export const REDOTPAY_REFERRAL_CODE = 'k3vqn';
 export const CRYPTO_QUOTE_TTL_MINUTES = 15;
-export const CRYPTO_SHORTFALL_PHP = 10;
+export const CRYPTO_ELIGIBLE_PACKS = Object.freeze(['starter', 'sulit', 'negosyo', 'pakyaw']);
 
 export function normalizeCryptoHash(network, value) {
   const hash = typeof value === 'string' ? value.trim() : '';
@@ -26,11 +26,11 @@ export function normalizeCryptoHash(network, value) {
 }
 
 export function cryptoQuoteAmount(packPricePhp, phpPerUsdt) {
-  if (!Number.isFinite(packPricePhp) || packPricePhp < 500 ||
+  if (!Number.isFinite(packPricePhp) || packPricePhp <= 0 ||
       !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0) {
     throw new Error('A valid eligible pack price and latest USD/PHP rate are required.');
   }
-  return Math.ceil(((packPricePhp / phpPerUsdt) + 1) * 100 - 1e-8) / 100;
+  return Math.ceil((packPricePhp / phpPerUsdt) * 100 - 1e-8) / 100;
 }
 
 function tokenAmount(balances, address) {
@@ -75,9 +75,10 @@ export function inspectTronUsdtEvents(payload, transactionId, address) {
 
 export function receivedAmountCoversPack(receivedMicroUsdt, phpPerUsdt, packPricePhp) {
   if (typeof receivedMicroUsdt !== 'bigint' || receivedMicroUsdt <= 0n ||
-      !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 || !Number.isFinite(packPricePhp)) {
+      !Number.isFinite(phpPerUsdt) || phpPerUsdt <= 0 ||
+      !Number.isFinite(packPricePhp) || packPricePhp <= 0) {
     return false;
   }
   const receivedPhp = Number(receivedMicroUsdt) / 1_000_000 * phpPerUsdt;
-  return receivedPhp + 1e-8 >= packPricePhp - CRYPTO_SHORTFALL_PHP;
+  return receivedPhp + 1e-8 >= packPricePhp;
 }

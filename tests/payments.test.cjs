@@ -215,8 +215,10 @@ test('PayPal credential failures identify live app mismatch without exposing sec
  assert.doesNotMatch(result.data.error,/test-secret/);
 });
 test('crypto helpers quote the PHP pack amount and accept only confirmed USDT transfers to the configured wallet',()=>{
- assert.equal(cryptoRules.cryptoQuoteAmount(500,60),9.34);
- assert.equal(cryptoRules.cryptoQuoteAmount(1000,60),17.67);
+ assert.equal(cryptoRules.cryptoQuoteAmount(100,60),1.67);
+ assert.equal(cryptoRules.cryptoQuoteAmount(250,60),4.17);
+ assert.equal(cryptoRules.cryptoQuoteAmount(500,60),8.34);
+ assert.equal(cryptoRules.cryptoQuoteAmount(1000,60),16.67);
  assert.equal(cryptoRules.normalizeCryptoHash('trc20','A'.repeat(64)),'a'.repeat(64));
  assert.equal(cryptoRules.normalizeCryptoHash('solana','0'.repeat(88)),'');
  const signature='5'.repeat(88), address=cryptoRules.CRYPTO_NETWORKS.solana.address;
@@ -233,10 +235,12 @@ test('crypto helpers quote the PHP pack amount and accept only confirmed USDT tr
  assert.equal(cryptoRules.inspectSolanaUsdtTransaction(tx,signature,address).receivedMicroUsdt,10000000n);
  tx.result.meta.postTokenBalances[0].mint='not-usdt';
  assert.equal(cryptoRules.inspectSolanaUsdtTransaction(tx,signature,address),null);
- assert.equal(cryptoRules.receivedAmountCoversPack(8_500_000n,60,500),true);
- assert.equal(cryptoRules.receivedAmountCoversPack(8_000_000n,60,500),false);
+ assert.equal(cryptoRules.receivedAmountCoversPack(8_340_000n,60,500),true);
+ assert.equal(cryptoRules.receivedAmountCoversPack(8_330_000n,60,500),false);
+ assert.equal(cryptoRules.receivedAmountCoversPack(4_170_000n,60,250),true);
+ assert.equal(cryptoRules.receivedAmountCoversPack(1_660_000n,60,100),false);
 });
-test('crypto quote restricts packs and records a latest USD/PHP 15-minute quote',async()=>{
+test('crypto quotes all credit packs and records a latest USD/PHP 15-minute quote',async()=>{
  const originalFetch=globalThis.fetch;
  globalThis.fetch=async url=>{
   assert.equal(String(url),'https://open.er-api.com/v6/latest/USD');
@@ -246,15 +250,24 @@ test('crypto quote restricts packs and records a latest USD/PHP 15-minute quote'
   }),{status:200});
  };
  try {
-  const starter=await call('/api/crypto/quote',{method:'POST',body:{pack:'starter',network:'trc20'}});
-  assert.equal(starter.status,400);
+  const starter=await call('/api/crypto/quote',{method:'POST',body:{pack:'starter',network:'trc20',country:'US'}});
+  assert.equal(starter.status,200);
+  assert.equal(starter.data.amountUsdt,1.67);
+  assert.equal(starter.data.minimumReceivedPhp,100);
+  const sulit=await call('/api/crypto/quote',{method:'POST',body:{pack:'sulit',network:'solana',country:'US'}});
+  assert.equal(sulit.status,200);
+  assert.equal(sulit.data.amountUsdt,4.17);
+  assert.equal(sulit.data.minimumReceivedPhp,250);
   const quote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20',country:'US'}});
   assert.equal(quote.status,200);
-  assert.equal(quote.data.amountUsdt,9.34);
+  assert.equal(quote.data.amountUsdt,8.34);
   assert.equal(quote.data.address,cryptoRules.CRYPTO_NETWORKS.trc20.address);
   assert.equal(Date.parse(quote.data.expiresAt)-Date.parse(quote.data.createdAt),15*60*1000);
+  const pakyaw=await call('/api/crypto/quote',{method:'POST',body:{pack:'pakyaw',network:'solana',country:'US'}});
+  assert.equal(pakyaw.status,200);
+  assert.equal(pakyaw.data.amountUsdt,16.67);
   const rows=await db.query('SELECT pack, network, amount_usdt, php_per_usdt FROM bg_crypto_quotes WHERE id=$1',[quote.data.quoteId]);
-  assert.deepEqual(rows.rows[0],{pack:'negosyo',network:'trc20',amount_usdt:'9.34',php_per_usdt:'60.00000000'});
+  assert.deepEqual(rows.rows[0],{pack:'negosyo',network:'trc20',amount_usdt:'8.34',php_per_usdt:'60.00000000'});
  } finally { globalThis.fetch=originalFetch; }
 });
 test('crypto quote refuses a stale USD/PHP rate',async()=>{
@@ -311,6 +324,20 @@ test('crypto transaction verification queues a payment for approval once and rej
   const [{credits}]=(await db.query('SELECT credits FROM bg_users WHERE id=1')).rows;
   assert.equal(credits,1650);
 
+  const starterQuote=await call('/api/crypto/quote',{method:'POST',body:{pack:'starter',network:'trc20'}});
+  assert.equal(starterQuote.status,200);
+  assert.equal(starterQuote.data.amountUsdt,1.67);
+  transferValue='1670000';
+  const starterHash='d'.repeat(64);
+  const starterPayment=await call('/api/crypto/verify',{method:'POST',body:{quoteId:starterQuote.data.quoteId,txHash:starterHash}});
+  assert.equal(starterPayment.status,200);
+  assert.equal(starterPayment.data.creditsGranted,250);
+  const starterApproved=await call(`/api/admin/payments/${starterPayment.data.paymentId}`,{method:'PATCH',token:key,body:{status:'approved',verified:true,note:'On-chain transfer confirmed'}});
+  assert.equal(starterApproved.status,200);
+  const [{credits:creditsAfterStarter}]=(await db.query('SELECT credits FROM bg_users WHERE id=1')).rows;
+  assert.equal(creditsAfterStarter,1900);
+
+  transferValue='10000000';
   const replayQuote=await call('/api/crypto/quote',{method:'POST',body:{pack:'negosyo',network:'trc20'}});
   const replay=await call('/api/crypto/verify',{method:'POST',body:{quoteId:replayQuote.data.quoteId,txHash:hash}});
   assert.equal(replay.status,409);
@@ -320,7 +347,7 @@ test('crypto transaction verification queues a payment for approval once and rej
   const short=await call('/api/crypto/verify',{method:'POST',body:{quoteId:shortQuote.data.quoteId,txHash:secondHash}});
   assert.equal(short.status,400);
   const [{count}]=(await db.query("SELECT COUNT(*)::int AS count FROM bg_payments WHERE reference LIKE 'crypto-%'")).rows;
-  assert.equal(count,1);
+  assert.equal(count,2);
  } finally {
   globalThis.fetch=originalFetch;
   await db.query('DELETE FROM bg_crypto_quotes WHERE user_id=1');

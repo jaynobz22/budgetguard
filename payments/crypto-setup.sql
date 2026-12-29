@@ -12,7 +12,7 @@ BEGIN
   EXECUTE format($ddl$CREATE TABLE IF NOT EXISTS bg_crypto_quotes (
     id TEXT PRIMARY KEY,
     user_id %s NOT NULL REFERENCES bg_users(id),
-    pack TEXT NOT NULL CHECK (pack IN ('negosyo','pakyaw')),
+    pack TEXT NOT NULL CHECK (pack IN ('starter','sulit','negosyo','pakyaw')),
     network TEXT NOT NULL CHECK (network IN ('trc20','solana')),
     amount_usdt NUMERIC(18,2) NOT NULL CHECK (amount_usdt > 0),
     php_per_usdt NUMERIC(18,8) NOT NULL CHECK (php_per_usdt > 0),
@@ -25,6 +25,10 @@ BEGIN
     CHECK (expires_at > created_at)
   )$ddl$, user_id_type);
 END $crypto$;
+
+ALTER TABLE bg_crypto_quotes DROP CONSTRAINT IF EXISTS bg_crypto_quotes_pack_check;
+ALTER TABLE bg_crypto_quotes
+  ADD CONSTRAINT bg_crypto_quotes_pack_check CHECK (pack IN ('starter','sulit','negosyo','pakyaw'));
 
 CREATE UNIQUE INDEX IF NOT EXISTS bg_crypto_quotes_network_tx
   ON bg_crypto_quotes(network, tx_hash) WHERE tx_hash IS NOT NULL;

@@ -1,7 +1,7 @@
 import { referralCode, payoutInput } from './affiliates/rules.mjs';
 import { neon } from '@neondatabase/serverless';
 import { publicUser, paymentInput, canUse, CREDIT_PACKS, FREE_TASTE_CREDITS } from './payments/rules.mjs';
-import { CRYPTO_NETWORKS, CRYPTO_QUOTE_TTL_MINUTES, cryptoQuoteAmount, normalizeCryptoHash, inspectSolanaUsdtTransaction, inspectTronUsdtEvents, receivedAmountCoversPack } from './payments/crypto.mjs';
+import { CRYPTO_ELIGIBLE_PACKS, CRYPTO_NETWORKS, CRYPTO_QUOTE_TTL_MINUTES, cryptoQuoteAmount, normalizeCryptoHash, inspectSolanaUsdtTransaction, inspectTronUsdtEvents, receivedAmountCoversPack } from './payments/crypto.mjs';
 import { checkoutCountry, internationalPaypalUsdPrice, paymentCountry } from './payments/international.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
@@ -464,7 +464,7 @@ const worker = {
       if (selected.error) return json({ error: selected.error }, selected.error === 'Choose a supported country.' ? 400 : 403);
       const packId = body?.pack;
       const network = body?.network;
-      if (!['negosyo', 'pakyaw'].includes(packId)) return json({ error: 'Crypto is available for the ₱500 and ₱1,000 packs only.' }, 400);
+      if (!CRYPTO_ELIGIBLE_PACKS.includes(packId)) return json({ error: 'Choose a supported credit pack.' }, 400);
       if (!Object.hasOwn(CRYPTO_NETWORKS, network)) return json({ error: 'Choose USDT TRC20 or USDT Solana.' }, 400);
 
       let fx;
@@ -503,7 +503,7 @@ const worker = {
         amountUsdt,
         phpPerUsdt,
         packPricePhp: pack.price,
-        minimumReceivedPhp: pack.price - 10,
+        minimumReceivedPhp: pack.price,
         rateUpdatedAt: fx.updatedAt,
         createdAt: createdAt.toISOString(),
         expiresAt: expiresAt.toISOString(),
@@ -565,7 +565,7 @@ const worker = {
       const pack = CREDIT_PACKS[quote.pack];
       const phpPerUsdt = Number(quote.php_per_usdt);
       if (!receivedAmountCoversPack(verifiedTransfer.receivedMicroUsdt, phpPerUsdt, pack.price)) {
-        return json({ error: `The verified transfer is short. At least ${(pack.price - 10).toFixed(2)} PHP equivalent must reach the wallet after network fees.` }, 400);
+        return json({ error: `The verified transfer is short. At least ${pack.price.toFixed(2)} PHP equivalent must reach the wallet; network gas is paid separately.` }, 400);
       }
 
       const reference = `crypto-${quote.network}:${txHash}`;
