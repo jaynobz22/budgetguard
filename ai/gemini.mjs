@@ -27,8 +27,18 @@ const voiceSchema = {
     stock: { type: 'NUMBER' }, low_at: { type: 'NUMBER' }, unit: { type: 'STRING' },
   },
 };
+const authSchema = {
+  type: 'OBJECT', required: ['value', 'confidence'],
+  properties: { value: { type: 'STRING' }, confidence: { type: 'NUMBER' } },
+};
 
 function bodyFor(kind, input) {
+  if (kind === 'auth') return {
+    contents: [{ role: 'user', parts: [{ text:
+      `Interpret a browser speech-recognition transcript for a voice registration field. The field is "${input.stage}". Return only the value the user actually spoke, preserving the original name and script for a name. For email, convert spoken "at" to @ and "dot" to ., join clearly spelled letters, and remove only obvious dictation filler. Do not invent missing letters, a name, or an email domain. If uncertain, return confidence below 0.7. The user's password is never part of this request.\nTranscript: ${input.transcript}`,
+    }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: authSchema, temperature: 0 },
+  };
   if (kind === 'scan') return {
     contents: [{ role: 'user', parts: [
       { text: 'Read one grocery product and its visible shelf price tag. Return item_name, the visible unit price in PHP, and quantity (default 1 only when one product is clearly shown). Set clear=false and confidence below 0.75 if either product or price is uncertain, if multiple prices are possible, or if no item is visible. Never invent a brand, product, or price.' },

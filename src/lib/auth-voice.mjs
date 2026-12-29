@@ -1,5 +1,18 @@
 const spokenEmailPattern = /([a-z0-9.!#$%&'*+/=?^_`{|}~-]+(?:\s+[a-z0-9.!#$%&'*+/=?^_`{|}~-]+)*)\s*@\s*([a-z0-9-]+(?:\s*\.\s*[a-z0-9-]+)+)/i
 
+export function parseAuthVoiceName(transcript) {
+  const fullName = String(transcript || '')
+    .trim()
+    .replace(/^(?:ang\s+)?pangalan\s+ko\s+ay\s*/i, '')
+    .replace(/^(?:ako\s+si|si)\s*/i, '')
+    .replace(/^(?:my\s+full\s+name\s+is|my\s+name\s+is|name\s+is|my\s+name|this\s+is|i\s+am|i'm|me\s+llamo|mi\s+nombre\s+es|je\s+m['’]appelle|mon\s+nom\s+est|nama\s+saya|saya\s+bernama|मेरा\s+नाम(?:\s+है)?|اسمي|أنا\s+اسمي|ฉันชื่อ|ผมชื่อ|ดิฉันชื่อ|私の名前は|私は|わたしは|我叫|我的名字是|tôi\s+tên\s+là|tên\s+tôi\s+là)\s*/iu, '')
+    .replace(/(?:です|입니다)$/u, '')
+    .replace(/[^\p{L}\p{M}' -]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return /[\p{L}\p{M}]{2}/u.test(fullName) ? fullName : null
+}
+
 export function parseAuthVoiceDetails(transcript, includeName) {
   const source = String(transcript || '').trim()
   let emailSource = source
@@ -41,6 +54,37 @@ export function parseAuthVoiceDetails(transcript, includeName) {
   return { fullName, email }
 }
 
+export function isAuthVoiceFieldConfirmation(transcript) {
+  const confirmation = String(transcript || '')
+    .toLowerCase()
+    .replace(/[.!?,;:'"“”]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return ['ok', 'okay', 'yes', 'yeah', 'yep', 'correct', 'tama', 'oo', 'sige', 'tama na', 'thats right', 'that is right'].includes(confirmation)
+}
+
+export async function requestAuthVoiceParse(stage, transcript) {
+  let response
+  try {
+    response = await fetch('/api/auth/voice-parse', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage, transcript }),
+    })
+  } catch {
+    throw new Error('Voice AI could not connect. Try again or type the field manually.')
+  }
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw Object.assign(
+      new Error(data.error || 'Voice AI could not understand that. Try again or type the field manually.'),
+      { status: response.status },
+    )
+  }
+  return data
+}
+
 export function isAuthVoiceConfirmation(transcript, mode) {
   const command = String(transcript || '')
     .toLowerCase()
@@ -48,7 +92,24 @@ export function isAuthVoiceConfirmation(transcript, mode) {
     .replace(/\s+/g, ' ')
     .trim()
   const commands = mode === 'register'
-    ? ['register', 'create account', 'sign up', 'sign me up']
+    ? ['register', 'register now', 'register na', 'create account', 'sign up', 'sign-up', 'signup', 'sign me up']
     : ['login', 'log in', 'sign in']
   return commands.includes(command)
+}
+
+export function isAuthVoiceLoginIntent(transcript) {
+  const command = String(transcript || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[-_]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  return /^(?:please\s+)?(?:i\s+)?(?:log\s*in|login)(?:\s+(?:me(?:\s+in)?|mo\s+ako|ako))?(?:\s+please)?$/.test(command)
+    || /^(?:i\s+want\s+to\s+)?(?:log\s*in|login)(?:\s+me(?:\s+in)?)?(?:\s+please)?$/.test(command)
+    || /^(?:please\s+)?(?:log\s+me\s+in|sign\s+in|sign\s+me\s+in)(?:\s+please)?$/.test(command)
+    || /^(?:can|could)\s+you\s+(?:log\s*in|login|log\s+me\s+in|sign\s+me\s+in)(?:\s+please)?$/.test(command)
+    || /^(?:please\s+)?mag\s+(?:log\s*in|login)(?:\s+ako)?(?:\s+please)?$/.test(command)
+    || /^pakilogin(?:\s+mo)?(?:\s+ako)?(?:\s+please)?$/.test(command)
 }

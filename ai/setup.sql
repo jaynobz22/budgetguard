@@ -40,4 +40,10 @@ CREATE INDEX IF NOT EXISTS bg_ai_trial_usage ON bg_ai_actions(user_id,status,cre
 CREATE INDEX IF NOT EXISTS bg_ai_daily_usage ON bg_ai_actions(user_id,usage_date,status);
 CREATE INDEX IF NOT EXISTS bg_ai_admin_usage ON bg_ai_actions(status,completed_at);
 CREATE INDEX IF NOT EXISTS bg_cart_user ON bg_cart_items(user_id,created_at,id);
+CREATE TABLE IF NOT EXISTS bg_auth_voice_limits (
+  ip_hash TEXT NOT NULL,
+  window_start TIMESTAMPTZ NOT NULL,
+  request_count INTEGER NOT NULL CHECK(request_count > 0),
+  PRIMARY KEY(ip_hash, window_start)
+);
 COMMIT;

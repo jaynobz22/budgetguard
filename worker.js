@@ -1,11 +1,11 @@
 import { referralCode, payoutInput } from './affiliates/rules.mjs';
 import { neon } from '@neondatabase/serverless';
-import { publicUser, paymentInput, canUse, CREDIT_PACKS, FREE_TASTE_CREDITS } from './payments/rules.mjs';
+import { publicUser, paymentInput, canUse, CREDIT_PACKS, CREDIT_COSTS, FREE_TASTE_CREDITS } from './payments/rules.mjs';
 import { CRYPTO_ELIGIBLE_PACKS, CRYPTO_NETWORKS, CRYPTO_QUOTE_TTL_MINUTES, cryptoQuoteAmount, normalizeCryptoHash, inspectSolanaUsdtTransaction, inspectTronUsdtEvents, receivedAmountCoversPack } from './payments/crypto.mjs';
 import { checkoutCountry, internationalPaypalUsdPrice, paymentCountry } from './payments/international.mjs';
 import { purchaseInput, periodInput, summarize } from './purchases/rules.mjs';
 import { stockInput, itemPatch, saleInput, utangPaymentInput, manilaDate } from './store/rules.mjs';
-import { handleAi, handleCart } from './ai/server.mjs';
+import { handleAi, handleCart, handleAuthVoiceParse, verifyAuthVoiceTicket } from './ai/server.mjs';
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer))
@@ -97,6 +97,10 @@ const worker = {
     }
 
     const sql = neon(env.DATABASE_URL);
+
+    if (pathname === '/api/auth/voice-parse') {
+      return await handleAuthVoiceParse(request, env, sql);
+    }
 
     const getToken = () => {
       const auth = request.headers.get('authorization') || '';
@@ -919,6 +923,17 @@ const worker = {
 
       const cleanEmail = String(email).trim().toLowerCase();
       const cleanName = String(fullName).trim();
+      let registrationCredits = FREE_TASTE_CREDITS;
+      if (body.voiceTicket) {
+        const validVoiceTicket = await verifyAuthVoiceTicket(env.GEMINI_API_KEY, body.voiceTicket, cleanEmail);
+        if (!validVoiceTicket) {
+          return new Response(JSON.stringify({ error: 'The voice registration check expired. Repeat the email with the mic or register manually.' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+          });
+        }
+        registrationCredits -= CREDIT_COSTS.voice;
+      }
 
       try {
         const existing = await sql`SELECT id FROM bg_users WHERE email = ${cleanEmail} LIMIT 1`;
@@ -936,7 +951,7 @@ const worker = {
 
         const inserted = await sql`
           INSERT INTO bg_users (full_name, email, password_hash, plan, credits, has_paid_topup, sponsor_id, smart_ai_trial_started_at, smart_ai_trial_expires_at)
-          VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan}, ${FREE_TASTE_CREDITS}, FALSE,
+          VALUES (${cleanName}, ${cleanEmail}, ${passwordHash}, ${userPlan}, ${registrationCredits}, FALSE,
             CASE WHEN ${cleanEmail}='jdabblogger@gmail.com' THEN NULL ELSE COALESCE(
               (SELECT id FROM bg_users WHERE referral_code = ${referralCode(body.referralCode)}),
               (SELECT id FROM bg_users WHERE LOWER(TRIM(email))='jdabblogger@gmail.com')

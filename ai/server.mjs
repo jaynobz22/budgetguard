@@ -3,6 +3,9 @@ import { manilaDate, sellPrices, itemPatch, storeKey } from '../store/rules.mjs'
 import { matchItem } from '../store/speech.mjs';
 import { scanInput, voiceInput, cartInput, scanResult, voiceResult, stockLines, exactCustomer, ESTIMATED_AI_COST } from './rules.mjs';
 import { callGemini } from './gemini.mjs';
+import { handleAuthVoiceParse as parseAuthVoice, verifyAuthVoiceTicket } from './auth-voice.mjs';
+
+export { verifyAuthVoiceTicket };
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const publicItem = row => ({ id: row.id, name: row.name, qty: Number(row.qty), unitPrice: Number(row.unit_price ?? row.unitPrice), unit: row.unit,
@@ -38,6 +41,13 @@ export async function handleCart(request, sql, user) {
     return json({ saved: true, count: input.items.length });
   }
   return json({ error: 'Not found' }, 404);
+}
+
+export async function handleAuthVoiceParse(request, env, sql) {
+  return parseAuthVoice(request, env, sql, (currentEnv, kind, input) => callGemini(currentEnv, kind, input, {
+    fetchImpl: currentEnv.__geminiFetch || fetch,
+    sleepImpl: currentEnv.__geminiSleep,
+  }));
 }
 
 async function reserve(sql, user, input, kind, destination, cost) {

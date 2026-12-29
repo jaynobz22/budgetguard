@@ -9,11 +9,11 @@ export default {
   refreshSession
 };
 
-export async function registerUser({ fullName, email, password, plan }) {
+export async function registerUser({ fullName, email, password, plan, voiceTicket }) {
   const res = await fetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fullName, email, password, plan, referralCode: savedReferral() })
+    body: JSON.stringify({ fullName, email, password, plan, referralCode: savedReferral(), ...(voiceTicket ? { voiceTicket } : {}) })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

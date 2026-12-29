@@ -7,8 +7,10 @@ let db, worker, rules, aiRules;
 const href = f => JSON.stringify(pathToFileURL(path.resolve(f)).href);
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const env = { DATABASE_URL: 'test-only', PAYMENT_ADMIN_KEY: 'test-only-owner-key-not-a-real-secret-12345', GEMINI_API_KEY: 'test-only-gemini-key-not-a-real-secret', __geminiSleep: async () => {} };
-async function call(url, { method = 'GET', token = 'trial', body, environment = env } = {}) {
-  const request = new Request('https://budgetguard.test' + url, { method, headers: { authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+async function call(url, { method = 'GET', token = 'trial', body, headers = {}, environment = env } = {}) {
+  const requestHeaders = { 'Content-Type': 'application/json', ...headers };
+  if (token) requestHeaders.authorization = `Bearer ${token}`;
+  const request = new Request('https://budgetguard.test' + url, { method, headers: requestHeaders, ...(body ? { body: JSON.stringify(body) } : {}) });
   const response = await worker.fetch(request, environment, {});
   return { status: response.status, data: await response.json() };
 }
@@ -56,6 +58,61 @@ test('new sign-up grants 25 non-expiring Free Taste credits and unlocks all feat
   assert.equal(registered.data.user.plan, 'free_taste');
   assert.equal(registered.data.user.credits, 25);
   assert.equal(registered.data.user.trialEndsAt, null);
+});
+test('public voice parsing returns a signed email ticket and successful voice signup starts with 24 credits', async () => {
+  mock({ value: 'Maria Dela Cruz', confidence: 0.99 });
+  const name = await call('/api/auth/voice-parse', {
+    method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.40' },
+    body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+  });
+  assert.equal(name.status, 200, JSON.stringify(name));
+  assert.deepEqual(name.data, { fullName: 'Maria Dela Cruz' });
+
+  mock({ value: 'maria@example.com', confidence: 0.99 });
+  const email = await call('/api/auth/voice-parse', {
+    method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.40' },
+    body: { stage: 'email', transcript: 'maria at example dot com' },
+  });
+  assert.equal(email.status, 200, JSON.stringify(email));
+  assert.equal(typeof email.data.voiceTicket, 'string');
+
+  const mismatch = await call('/api/auth/register', {
+    method: 'POST', token: '',
+    body: { fullName: 'Maria Dela Cruz', email: 'other@example.com', password: 'test-password-only', voiceTicket: email.data.voiceTicket },
+  });
+  assert.equal(mismatch.status, 400);
+
+  const registered = await call('/api/auth/register', {
+    method: 'POST', token: '',
+    body: { fullName: 'Maria Dela Cruz', email: 'maria@example.com', password: 'test-password-only', voiceTicket: email.data.voiceTicket },
+  });
+  assert.equal(registered.status, 200, JSON.stringify(registered));
+  assert.equal(registered.data.user.credits, 24);
+});
+test('public voice parsing enforces its per-IP attempt limit and validates Gemini confidence', async () => {
+  mock({ value: 'Maria Dela Cruz', confidence: 0.99 });
+  const ip = '198.51.100.41';
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const accepted = await call('/api/auth/voice-parse', {
+      method: 'POST', token: '', headers: { 'cf-connecting-ip': ip },
+      body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+    });
+    assert.equal(accepted.status, 200, JSON.stringify(accepted));
+  }
+  const limited = await call('/api/auth/voice-parse', {
+    method: 'POST', token: '', headers: { 'cf-connecting-ip': ip },
+    body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+  });
+  assert.equal(limited.status, 429);
+
+  const invalid = await call('/api/auth/voice-parse', {
+    method: 'POST', token: '', headers: { 'cf-connecting-ip': '198.51.100.42' },
+    body: { stage: 'name', transcript: 'Maria Dela Cruz' },
+    environment: { ...env, __geminiFetch: async () => new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ value: 'Maria Dela Cruz', confidence: 0.2 }) }] } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }) },
+  });
+  assert.equal(invalid.status, 422);
 });
 test('0-credit accounts cannot call AI; scan deducts 2 credits, voice deducts 1 credit, and replay does not double-charge', async () => {
   assert.equal((await call('/api/ai/scan', { token: 'free', method: 'POST', body: scan(100) })).status, 403);

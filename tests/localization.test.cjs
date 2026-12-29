@@ -86,13 +86,33 @@ test('FAQ and Guide checkout guidance is translated for every supported language
   }
 })
 
-test('voice auth privacy and confirmation prompts are localized for every supported language', async () => {
+test('voice auth privacy, billing, and confirmation prompts are localized for every supported language', async () => {
   const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
   const locales = ['taglish', 'en', 'es', 'fr', 'ar', 'hi', 'id', 'th', 'ja', 'zh', 'vi']
   for (const locale of locales) {
     if (locale === 'en') continue
     for (const key of [
       'Your browser’s speech service may process audio outside this app. Speak only your name/email and confirmation; never your password.',
+      'Tap the mic once, say your full name, then say your email when its field activates. Type your password and say “register” or “sign up”.',
+      'Name added. Now say your email.',
+      'Email added. Type your password, then say “register” or “sign up”.',
+      'Say “log me in” to use your browser-filled login, or speak your email address.',
+      'Your browser did not fill both login fields. Choose the saved password for this site or type the email and password; Gemini never receives them.',
+      'During voice signup, recognized name/email text is sent to Google Gemini; your browser may process audio externally. Never speak your password.',
+      'Your browser’s speech service may process audio outside this app. Speak only your email and confirmation; never your password.',
+      'Voice signup uses 1 of the 25 Free Credits after successful registration; manual signup keeps all 25.',
+      'Understanding your name…',
+      'Understanding your email…',
+      'Too many voice attempts. Wait a few minutes or type the field instead.',
+      'Voice AI could not confidently understand that. Try again or type manually.',
+      'Voice AI is unavailable right now. Type the field manually or try again later.',
+      'Say your full name first. After you confirm it, say your email using “at” and “dot”.',
+      'Listening for your full name…',
+      'Name confirmed. Now say your email.',
+      'Listening for your email…',
+      'I heard your name. Check the Full Name field, then say “okay” or repeat your name.',
+      'I heard your email. Check the Email field, then say “okay” or repeat your email.',
+      'Email confirmed. Type your password, then say “register”.',
       'Review your details, type your password, then tap the mic and say “register”.',
       'Say “login” to sign in.',
     ]) {
