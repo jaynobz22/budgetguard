@@ -5,9 +5,24 @@ import { FAQ, Guide, HelpFooter, LegalSubTabs } from './HelpPages'
 import { useLocale } from '../lib/LocaleContext'
 import { countryName } from '../lib/localization.mjs'
 
+const localeFlags = {
+  taglish: '🇵🇭',
+  en: '🇺🇸',
+  ru: '🇷🇺',
+  es: '🇪🇸',
+  fr: '🇫🇷',
+  ar: '🇸🇦',
+}
+
+function countryFlag(countryCode) {
+  return String.fromCodePoint(...countryCode.split('').map(char => 127397 + char.charCodeAt(0)))
+}
+
 export default function LandingPage({ onRegister, onLogin }) {
   const [tab, setTab] = useState('home')
   const { t, locale, country, locales, countries, setLocale, setCountry } = useLocale()
+  const selectedLocale = locales.find(item => item.id === locale)
+  const selectedCountry = countries.find(item => item.id === country)
 
   return (
     <div className="w-full max-w-md mx-auto px-3.5 pb-24 overflow-x-hidden min-w-0 min-h-screen bg-app text-ink font-sans">
@@ -26,22 +41,24 @@ export default function LandingPage({ onRegister, onLogin }) {
           <label className="sr-only" htmlFor="bg-language">{t('Language')}</label>
           <select
             id="bg-language"
-            aria-label={t('Language')}
+            aria-label={`${t('Language')}: ${selectedLocale?.label || locale}`}
+            title={`${t('Language')}: ${selectedLocale?.label || locale}`}
             value={locale}
             onChange={event => setLocale(event.target.value)}
-            className="max-w-[92px] rounded-lg border border-edge bg-inset px-1.5 py-1.5 text-[10px] text-ink"
+            className="w-12 rounded-lg border border-edge bg-inset px-1 py-1.5 text-center text-sm text-ink"
           >
-            {locales.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            {locales.map(item => <option key={item.id} value={item.id}>{localeFlags[item.id]}</option>)}
           </select>
           <label className="sr-only" htmlFor="bg-country">{t('Country')}</label>
           <select
             id="bg-country"
-            aria-label={t('Country')}
+            aria-label={`${t('Country')}: ${countryName(country, locale)} (${selectedCountry?.currency || ''})`}
+            title={`${t('Country')}: ${countryName(country, locale)} (${selectedCountry?.currency || ''})`}
             value={country}
             onChange={event => setCountry(event.target.value)}
-            className="max-w-[112px] rounded-lg border border-edge bg-inset px-1.5 py-1.5 text-[10px] text-ink"
+            className="w-12 rounded-lg border border-edge bg-inset px-1 py-1.5 text-center text-sm text-ink"
           >
-            {countries.map(item => <option key={item.id} value={item.id}>{countryName(item.id, locale)} ({item.currency})</option>)}
+            {countries.map(item => <option key={item.id} value={item.id}>{countryFlag(item.id)}</option>)}
           </select>
         </div>
         {tab !== 'home' && (
