@@ -3,19 +3,14 @@ import ShoppingHero from './ShoppingHero'
 import { LandingTabs } from './BottomTabs'
 import { FAQ, Guide, HelpFooter, LegalSubTabs } from './HelpPages'
 import { useLocale } from '../lib/LocaleContext'
-import { countryName } from '../lib/localization.mjs'
+import { countryName, currencySymbol } from '../lib/localization.mjs'
 
 const localeFlags = {
   taglish: '🇵🇭',
   en: '🇺🇸',
-  ru: '🇷🇺',
   es: '🇪🇸',
   fr: '🇫🇷',
   ar: '🇸🇦',
-}
-
-function countryFlag(countryCode) {
-  return String.fromCodePoint(...countryCode.split('').map(char => 127397 + char.charCodeAt(0)))
 }
 
 export default function LandingPage({ onRegister, onLogin }) {
@@ -58,7 +53,7 @@ export default function LandingPage({ onRegister, onLogin }) {
             onChange={event => setCountry(event.target.value)}
             className="w-12 rounded-lg border border-edge bg-inset px-1 py-1.5 text-center text-sm text-ink"
           >
-            {countries.map(item => <option key={item.id} value={item.id}>{countryFlag(item.id)}</option>)}
+            {countries.map(item => <option key={item.id} value={item.id}>{currencySymbol(item.currency)}</option>)}
           </select>
         </div>
         {tab !== 'home' && (

@@ -10,17 +10,29 @@ test('locale settings default safely and only restore supported languages and co
     getItem() { return this.value },
   }
   assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
+  memory.value = JSON.stringify({ locale: 'es', country: 'JP' })
+  assert.deepEqual(localization.readPreferences(memory), { locale: 'es', country: 'JP' })
   memory.value = JSON.stringify({ locale: 'ru', country: 'RU' })
-  assert.deepEqual(localization.readPreferences(memory), { locale: 'ru', country: 'RU' })
+  assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
   memory.value = JSON.stringify({ locale: 'unsupported', country: 'XX' })
   assert.deepEqual(localization.readPreferences(memory), { locale: 'taglish', country: 'PH' })
 })
 
 test('country selection controls currency and disables checkout for Russia only', async () => {
   const localization = await import(pathToFileURL(path.resolve('src/lib/localization.mjs')).href)
+  assert.equal(localization.countryForLocale('taglish'), 'PH')
+  assert.equal(localization.countryForLocale('en'), 'US')
+  assert.equal(localization.countryForLocale('unsupported'), 'US')
+  assert.equal(localization.countryForLocale('es'), 'ES')
+  assert.equal(localization.countryForLocale('fr'), 'FR')
+  assert.equal(localization.countryForLocale('ar'), 'SA')
   assert.equal(localization.currencyForCountry('PH'), 'PHP')
   assert.equal(localization.currencyForCountry('FR'), 'EUR')
-  assert.equal(localization.currencyForCountry('RU'), 'RUB')
+  assert.equal(localization.LOCALES.some(locale => locale.id === 'ru'), false)
+  assert.equal(localization.COUNTRIES.some(country => country.id === 'RU'), false)
+  assert.equal(localization.currencySymbol('USD'), '$')
+  assert.equal(localization.currencySymbol('PHP'), '₱')
+  assert.equal(localization.currencySymbol('CNY'), 'CN¥')
   assert.equal(localization.formatCurrency(1250, 'JPY', 'en'), '¥1,250')
   for (const [country, currency] of [
     ['IN', 'INR'],

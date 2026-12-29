@@ -3,23 +3,28 @@ import { PAYMENT_COUNTRIES } from '../../payments/international.mjs'
 export const LOCALES = Object.freeze([
   { id: 'taglish', label: 'Taglish' },
   { id: 'en', label: 'English' },
-  { id: 'ru', label: 'Русский' },
   { id: 'es', label: 'Español' },
   { id: 'fr', label: 'Français' },
   { id: 'ar', label: 'العربية' },
 ])
 
-export const COUNTRIES = PAYMENT_COUNTRIES
+export const COUNTRIES = Object.freeze(PAYMENT_COUNTRIES.filter(country => country.id !== 'RU'))
 
 const localeIds = new Set(LOCALES.map(locale => locale.id))
 const countryIds = new Set(COUNTRIES.map(country => country.id))
 const localeTags = Object.freeze({
   taglish: 'en-PH',
   en: 'en',
-  ru: 'ru-RU',
   es: 'es-ES',
   fr: 'fr-FR',
   ar: 'ar',
+})
+const defaultCountryByLocale = Object.freeze({
+  taglish: 'PH',
+  en: 'US',
+  es: 'ES',
+  fr: 'FR',
+  ar: 'SA',
 })
 
 const messages = Object.freeze({
@@ -955,6 +960,30 @@ export function translate(locale, key) {
 
 export function currencyForCountry(country) {
   return COUNTRIES.find(item => item.id === country)?.currency || 'PHP'
+}
+
+export function countryForLocale(locale) {
+  return defaultCountryByLocale[locale] || 'US'
+}
+
+const currencySymbols = Object.freeze({
+  PHP: '₱',
+  USD: '$',
+  RUB: '₽',
+  EUR: '€',
+  SAR: '﷼',
+  AED: 'د.إ',
+  EGP: 'E£',
+  INR: '₹',
+  IDR: 'Rp',
+  THB: '฿',
+  JPY: '¥',
+  CNY: 'CN¥',
+  VND: '₫',
+})
+
+export function currencySymbol(currency) {
+  return currencySymbols[currency] || currency
 }
 
 export function countryName(country, locale) {
