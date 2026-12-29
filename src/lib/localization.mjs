@@ -44,6 +44,20 @@ const defaultCountryByLocale = Object.freeze({
   zh: 'CN',
   vi: 'VN',
 })
+const currencySymbols = Object.freeze({
+  PHP: '₱',
+  USD: '$',
+  EUR: '€',
+  SAR: 'ر.س',
+  AED: 'د.إ',
+  EGP: 'E£',
+  INR: '₹',
+  IDR: 'Rp',
+  THB: '฿',
+  JPY: '¥',
+  CNY: 'CN¥',
+  VND: '₫',
+})
 
 const messages = Object.freeze({
   en: {
@@ -1145,6 +1159,10 @@ export function currencyForCountry(country) {
 export function countryForLocale(locale, currentCountry) {
   if (locale === 'en' && currentCountry === 'PH') return 'PH'
   return defaultCountryByLocale[locale] || 'US'
+}
+
+export function currencySymbol(currency) {
+  return currencySymbols[currency] || currency
 }
 
 export function countryName(country, locale) {
